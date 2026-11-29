@@ -12,6 +12,7 @@ public record PointHistoryResponse(List<Item> items, int page, int size, boolean
         VIDEO_CLICK,
         VIDEO_INNING,
         WEEKLY_QUIZ,
+        SHOP_PURCHASE,
         OTHER
     }
 }

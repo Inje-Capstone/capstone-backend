@@ -53,6 +53,21 @@ public enum ErrorCode {
             "입력값이 올바르지 않습니다."
     ),
 
+    SHOP_ITEM_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "상점에 없는 아이템이에요."
+    ),
+
+    SHOP_ITEM_NOT_OWNED(
+            HttpStatus.CONFLICT,
+            "보유한 아이템만 착용할 수 있어요."
+    ),
+
+    INSUFFICIENT_POINTS(
+            HttpStatus.CONFLICT,
+            "포인트가 부족해요."
+    ),
+
     AI_ENDPOINT_NOT_FOUND(
             HttpStatus.NOT_FOUND,
             "지원하지 않는 AI 경로입니다."

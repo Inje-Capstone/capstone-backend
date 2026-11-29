@@ -72,6 +72,9 @@ public class PointService {
         if (eventKey.startsWith(WEEKLY_QUIZ_PREFIX)) {
             return PointHistoryResponse.Type.WEEKLY_QUIZ;
         }
+        if (eventKey.startsWith(PointTransaction.SHOP_PURCHASE_PREFIX)) {
+            return PointHistoryResponse.Type.SHOP_PURCHASE;
+        }
         return PointHistoryResponse.Type.OTHER;
     }
 
