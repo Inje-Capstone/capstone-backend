@@ -19,12 +19,14 @@ public class CorsConfig {
         );
 
         configuration.setAllowedMethods(
-                List.of("GET", "POST", "PUT", "PATCH", "OPTIONS")
+                List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
         );
 
         configuration.setAllowedHeaders(
                 List.of("Authorization", "Content-Type")
         );
+
+
 
         // 현재 프론트는 Authorization 헤더의 Bearer JWT로 인증
         configuration.setAllowCredentials(false);

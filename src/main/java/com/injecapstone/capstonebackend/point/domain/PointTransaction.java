@@ -30,6 +30,7 @@ import java.util.Objects;
         )
 )
 public class PointTransaction {
+    public static final String SHOP_PURCHASE_PREFIX = "shop-purchase:";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
