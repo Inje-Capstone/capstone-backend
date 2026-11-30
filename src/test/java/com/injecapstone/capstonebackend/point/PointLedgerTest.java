@@ -5,6 +5,7 @@ import com.injecapstone.capstonebackend.point.domain.PointTransaction;
 import com.injecapstone.capstonebackend.point.dto.PointHistoryResponse;
 import com.injecapstone.capstonebackend.point.dto.PointHistoryResponse.Item;
 import com.injecapstone.capstonebackend.point.dto.PointHistoryResponse.Type;
+import com.injecapstone.capstonebackend.point.dto.VideoInningRewardStatusResponse;
 import com.injecapstone.capstonebackend.point.repository.PointTransactionRepository;
 import com.injecapstone.capstonebackend.point.service.PointService;
 import com.injecapstone.capstonebackend.user.domain.User;
@@ -175,8 +176,14 @@ class PointLedgerTest {
 
         assertThat(points.awardVideoInning(user.getId(), "game-b", 5, beforeMidnight)).isFalse();
         assertThat(points.getBalance(user.getId())).isEqualTo(10L);
+        assertThat(points.getVideoInningRewardStatus(user.getId(), beforeMidnight))
+                .isEqualTo(new VideoInningRewardStatusResponse(9, 9, 0, afterMidnight));
+        assertThat(points.getVideoInningRewardStatus(user.getId(), afterMidnight))
+                .isEqualTo(new VideoInningRewardStatusResponse(9, 0, 9, afterMidnight.plusSeconds(86_400)));
 
         assertThat(points.awardVideoInning(user.getId(), "game-b", 5, afterMidnight)).isTrue();
         assertThat(points.getBalance(user.getId())).isEqualTo(11L);
+        assertThat(points.getVideoInningRewardStatus(user.getId(), afterMidnight))
+                .isEqualTo(new VideoInningRewardStatusResponse(9, 1, 8, afterMidnight.plusSeconds(86_400)));
     }
 }

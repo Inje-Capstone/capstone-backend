@@ -4,6 +4,7 @@ import com.injecapstone.capstonebackend.global.error.BusinessException;
 import com.injecapstone.capstonebackend.global.error.ErrorCode;
 import com.injecapstone.capstonebackend.point.domain.PointTransaction;
 import com.injecapstone.capstonebackend.point.dto.PointHistoryResponse;
+import com.injecapstone.capstonebackend.point.dto.VideoInningRewardStatusResponse;
 import com.injecapstone.capstonebackend.point.repository.PointTransactionRepository;
 import com.injecapstone.capstonebackend.user.domain.User;
 import com.injecapstone.capstonebackend.user.repository.UserRepository;
@@ -62,6 +63,18 @@ public class PointService {
         return new PointHistoryResponse(items, page, size, history.hasNext());
     }
 
+    @Transactional(readOnly = true)
+    public VideoInningRewardStatusResponse getVideoInningRewardStatus(Long userId, Instant now) {
+        LocalDate rewardDate = LocalDate.ofInstant(now, SEOUL);
+        long earnedToday = countVideoInningAwards(userId, rewardDate);
+        return new VideoInningRewardStatusResponse(
+                DAILY_VIDEO_INNING_LIMIT,
+                earnedToday,
+                Math.max(0L, DAILY_VIDEO_INNING_LIMIT - earnedToday),
+                startOfSeoulDay(rewardDate.plusDays(1))
+        );
+    }
+
     private static PointHistoryResponse.Type historyType(String eventKey) {
         if (eventKey.startsWith(VIDEO_CLICK_PREFIX)) {
             return PointHistoryResponse.Type.VIDEO_CLICK;
@@ -102,12 +115,6 @@ public class PointService {
 
         Instant recordedAt = awardedAt.truncatedTo(ChronoUnit.MICROS);
         LocalDate rewardDate = LocalDate.ofInstant(recordedAt, SEOUL);
-        LocalDateTime startUtc = LocalDateTime.ofInstant(
-                rewardDate.atStartOfDay(SEOUL).toInstant(), ZoneOffset.UTC
-        );
-        LocalDateTime endUtc = LocalDateTime.ofInstant(
-                rewardDate.plusDays(1).atStartOfDay(SEOUL).toInstant(), ZoneOffset.UTC
-        );
 
         String encodedGameId = HexFormat.of().formatHex(gameId.getBytes(StandardCharsets.UTF_8));
         String eventKey = VIDEO_INNING_PREFIX + encodedGameId + ":" + inning;
@@ -119,15 +126,22 @@ public class PointService {
             return false;
         }
 
-        long todayAwards = pointTransactionRepository.countAwardsBetween(
-                userId, VIDEO_INNING_PREFIX, startUtc, endUtc
-        );
-        if (todayAwards >= DAILY_VIDEO_INNING_LIMIT) {
+        if (countVideoInningAwards(userId, rewardDate) >= DAILY_VIDEO_INNING_LIMIT) {
             return false;
         }
 
         pointTransactionRepository.save(new PointTransaction(user, 1, eventKey, recordedAt));
         return true;
+    }
+
+    private long countVideoInningAwards(Long userId, LocalDate rewardDate) {
+        LocalDateTime startUtc = LocalDateTime.ofInstant(startOfSeoulDay(rewardDate), ZoneOffset.UTC);
+        LocalDateTime endUtc = LocalDateTime.ofInstant(startOfSeoulDay(rewardDate.plusDays(1)), ZoneOffset.UTC);
+        return pointTransactionRepository.countAwardsBetween(userId, VIDEO_INNING_PREFIX, startUtc, endUtc);
+    }
+
+    private static Instant startOfSeoulDay(LocalDate date) {
+        return date.atStartOfDay(SEOUL).toInstant();
     }
 
     @Transactional
