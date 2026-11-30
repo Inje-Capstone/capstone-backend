@@ -4,6 +4,7 @@ import com.injecapstone.capstonebackend.point.dto.PointBalanceResponse;
 import com.injecapstone.capstonebackend.point.dto.PointHistoryResponse;
 import com.injecapstone.capstonebackend.point.dto.VideoClickRequest;
 import com.injecapstone.capstonebackend.point.dto.VideoClickResponse;
+import com.injecapstone.capstonebackend.point.dto.VideoInningRewardStatusResponse;
 import com.injecapstone.capstonebackend.point.service.PointService;
 import com.injecapstone.capstonebackend.point.service.VideoClickRewardService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -17,6 +18,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.time.Instant;
 
 @RestController
 @RequestMapping("/api/users/me/points")
@@ -47,6 +50,15 @@ public class PointController {
             @RequestParam(name = "size", defaultValue = "20") int size
     ) {
         return pointService.getHistory(userId, page, size);
+    }
+
+    @Operation(
+            summary = "오늘 이닝 시청 보상 현황 조회",
+            description = "한국 시간 기준 오늘 적립한 이닝 보상, 일일 한도, 남은 적립 가능 포인트와 다음 초기화 시각을 반환합니다."
+    )
+    @GetMapping("/video-inning/status")
+    public VideoInningRewardStatusResponse getVideoInningRewardStatus(@AuthenticationPrincipal Long userId) {
+        return pointService.getVideoInningRewardStatus(userId, Instant.now());
     }
 
     @Operation(
