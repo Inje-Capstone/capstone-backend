@@ -6,20 +6,15 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.temporal.TemporalAdjusters;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class WeeklyQuizRewardScheduler {
-
-    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
-    private static final long MINIMUM_ATTEMPTS = 15;
 
     private final QuizAttemptRepository quizAttemptRepository;
     private final PointService pointService;
@@ -30,19 +25,18 @@ public class WeeklyQuizRewardScheduler {
     }
 
     void settlePreviousWeek(Instant now, ZoneId submissionZone) {
-        LocalDate currentMonday = LocalDate.ofInstant(now, SEOUL)
-                .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        LocalDate currentMonday = WeeklyQuizRewardPolicy.startOfWeek(now);
         LocalDate previousMonday = currentMonday.minusWeeks(1);
 
         LocalDateTime startAt = LocalDateTime.ofInstant(
-                previousMonday.atStartOfDay(SEOUL).toInstant(), submissionZone
+                WeeklyQuizRewardPolicy.startOfDay(previousMonday), submissionZone
         );
         LocalDateTime endAt = LocalDateTime.ofInstant(
-                currentMonday.atStartOfDay(SEOUL).toInstant(), submissionZone
+                WeeklyQuizRewardPolicy.startOfDay(currentMonday), submissionZone
         );
 
         for (var candidate : quizAttemptRepository.findWeeklyRewardCandidates(
-                startAt, endAt, MINIMUM_ATTEMPTS
+                startAt, endAt, WeeklyQuizRewardPolicy.ATTEMPTS_PER_MILESTONE
         )) {
             try {
                 pointService.awardWeeklyQuizReward(
