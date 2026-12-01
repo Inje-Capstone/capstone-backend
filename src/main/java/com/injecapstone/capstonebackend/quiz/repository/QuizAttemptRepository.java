@@ -32,6 +32,19 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, Long> 
     }
 
     @Query("""
+            SELECT COUNT(a)
+            FROM QuizAttempt a
+            WHERE a.user.id = :userId
+              AND a.submittedAt >= :startAt
+              AND a.submittedAt < :endAt
+            """)
+    long countMyAttemptsInPeriod(
+            @Param("userId") Long userId,
+            @Param("startAt") LocalDateTime startAt,
+            @Param("endAt") LocalDateTime endAt
+    );
+
+    @Query("""
             SELECT a
             FROM QuizAttempt a
             WHERE a.user.id = :userId

@@ -155,7 +155,7 @@ public class PointService {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
 
-        int milestones = (int) Math.min(submissionCount / 15, 2);
+        int milestones = WeeklyQuizRewardPolicy.reachedMilestones(submissionCount);
         if (milestones == 0) {
             return 0;
         }
@@ -167,8 +167,10 @@ public class PointService {
         for (int milestone = 1; milestone <= milestones; milestone++) {
             String eventKey = WEEKLY_QUIZ_PREFIX + weekStart + ":" + milestone;
             if (!pointTransactionRepository.existsByUser_IdAndEventKey(userId, eventKey)) {
-                pointTransactionRepository.save(new PointTransaction(user, 3, eventKey, awardedAt));
-                awardedPoints += 3;
+                pointTransactionRepository.save(new PointTransaction(
+                        user, WeeklyQuizRewardPolicy.POINTS_PER_MILESTONE, eventKey, awardedAt
+                ));
+                awardedPoints += WeeklyQuizRewardPolicy.POINTS_PER_MILESTONE;
             }
         }
         return awardedPoints;

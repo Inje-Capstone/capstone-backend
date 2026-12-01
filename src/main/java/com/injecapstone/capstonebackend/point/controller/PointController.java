@@ -5,8 +5,10 @@ import com.injecapstone.capstonebackend.point.dto.PointHistoryResponse;
 import com.injecapstone.capstonebackend.point.dto.VideoClickRequest;
 import com.injecapstone.capstonebackend.point.dto.VideoClickResponse;
 import com.injecapstone.capstonebackend.point.dto.VideoInningRewardStatusResponse;
+import com.injecapstone.capstonebackend.point.dto.WeeklyQuizRewardProgressResponse;
 import com.injecapstone.capstonebackend.point.service.PointService;
 import com.injecapstone.capstonebackend.point.service.VideoClickRewardService;
+import com.injecapstone.capstonebackend.point.service.WeeklyQuizRewardProgressService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
+import java.time.ZoneId;
 
 @RestController
 @RequestMapping("/api/users/me/points")
@@ -29,6 +32,7 @@ public class PointController {
 
     private final PointService pointService;
     private final VideoClickRewardService videoClickRewardService;
+    private final WeeklyQuizRewardProgressService weeklyQuizRewardProgressService;
 
     @Operation(
             summary = "내 보유 포인트 조회",
@@ -59,6 +63,19 @@ public class PointController {
     @GetMapping("/video-inning/status")
     public VideoInningRewardStatusResponse getVideoInningRewardStatus(@AuthenticationPrincipal Long userId) {
         return pointService.getVideoInningRewardStatus(userId, Instant.now());
+    }
+
+    @Operation(
+            summary = "이번 주 퀴즈 보상 진행 현황 조회",
+            description = """
+                    한국 시간 월요일 00시부터 이번 주 퀴즈 제출 횟수와 예상 보상을 조회합니다.
+                    15회 제출 시 3P, 30회 제출 시 총 6P이며 최대 목표 달성 시 nextTargetAttempts는 null입니다.
+                    예상 보상은 현재 제출 횟수 기준이며, 실제 보상은 주간 자동 정산 시 지급합니다.
+                    """
+    )
+    @GetMapping("/weekly-quiz/progress")
+    public WeeklyQuizRewardProgressResponse getWeeklyQuizRewardProgress(@AuthenticationPrincipal Long userId) {
+        return weeklyQuizRewardProgressService.getProgress(userId, Instant.now(), ZoneId.systemDefault());
     }
 
     @Operation(
