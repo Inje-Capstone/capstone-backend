@@ -1,6 +1,7 @@
 package com.injecapstone.capstonebackend.point.controller;
 
 import com.injecapstone.capstonebackend.point.dto.PointBalanceResponse;
+import com.injecapstone.capstonebackend.point.dto.PointHistoryDirection;
 import com.injecapstone.capstonebackend.point.dto.PointHistoryResponse;
 import com.injecapstone.capstonebackend.point.dto.VideoClickRequest;
 import com.injecapstone.capstonebackend.point.dto.VideoClickResponse;
@@ -45,15 +46,20 @@ public class PointController {
 
     @Operation(
             summary = "내 포인트 내역 조회",
-            description = "로그인한 사용자의 적립·차감 내역을 최신순으로 반환합니다. page는 0부터 시작하고 size는 1~100입니다."
+            description = """
+                    로그인한 사용자의 포인트 내역을 최신순으로 반환합니다.
+                    direction을 생략하면 전체, EARNED는 적립, SPENT는 사용(차감) 내역을 조회합니다.
+                    page는 0부터 시작하고 size는 1~100입니다.
+                    """
     )
     @GetMapping("/history")
     public PointHistoryResponse getMyPointHistory(
             @AuthenticationPrincipal Long userId,
             @RequestParam(name = "page", defaultValue = "0") int page,
-            @RequestParam(name = "size", defaultValue = "20") int size
+            @RequestParam(name = "size", defaultValue = "20") int size,
+            @RequestParam(name = "direction", required = false) PointHistoryDirection direction
     ) {
-        return pointService.getHistory(userId, page, size);
+        return pointService.getHistory(userId, page, size, direction);
     }
 
     @Operation(

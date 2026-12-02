@@ -3,6 +3,7 @@ package com.injecapstone.capstonebackend.point.service;
 import com.injecapstone.capstonebackend.global.error.BusinessException;
 import com.injecapstone.capstonebackend.global.error.ErrorCode;
 import com.injecapstone.capstonebackend.point.domain.PointTransaction;
+import com.injecapstone.capstonebackend.point.dto.PointHistoryDirection;
 import com.injecapstone.capstonebackend.point.dto.PointHistoryResponse;
 import com.injecapstone.capstonebackend.point.dto.VideoInningRewardStatusResponse;
 import com.injecapstone.capstonebackend.point.repository.PointTransactionRepository;
@@ -45,14 +46,18 @@ public class PointService {
 
     @Transactional(readOnly = true)
     public PointHistoryResponse getHistory(Long userId, int page, int size) {
+        return getHistory(userId, page, size, null);
+    }
+
+    @Transactional(readOnly = true)
+    public PointHistoryResponse getHistory(Long userId, int page, int size, PointHistoryDirection direction) {
         if (page < 0 || size < 1 || size > MAX_HISTORY_PAGE_SIZE
                 || (long) page * size > Integer.MAX_VALUE) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
 
-        var history = pointTransactionRepository.findByUser_IdOrderByRecordedAtUtcDescIdDesc(
-                userId, PageRequest.of(page, size)
-        );
+        Boolean earned = direction == null ? null : direction == PointHistoryDirection.EARNED;
+        var history = pointTransactionRepository.findHistory(userId, earned, PageRequest.of(page, size));
         var items = history.getContent().stream()
                 .map(entry -> new PointHistoryResponse.Item(
                         entry.getAmount(),

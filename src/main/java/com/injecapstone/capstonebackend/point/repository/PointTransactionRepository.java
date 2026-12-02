@@ -15,7 +15,20 @@ public interface PointTransactionRepository extends Repository<PointTransaction,
 
     boolean existsByUser_IdAndEventKey(Long userId, String eventKey);
 
-    Slice<HistoryEntry> findByUser_IdOrderByRecordedAtUtcDescIdDesc(Long userId, Pageable pageable);
+    @Query("""
+            select pt.amount as amount, pt.eventKey as eventKey, pt.recordedAtUtc as recordedAtUtc
+            from PointTransaction pt
+            where pt.user.id = :userId
+              and (:earned is null
+                   or (:earned = true and pt.amount > 0)
+                   or (:earned = false and pt.amount < 0))
+            order by pt.recordedAtUtc desc, pt.id desc
+            """)
+    Slice<HistoryEntry> findHistory(
+            @Param("userId") Long userId,
+            @Param("earned") Boolean earned,
+            Pageable pageable
+    );
 
     @Query("""
             select sum(pt.amount)

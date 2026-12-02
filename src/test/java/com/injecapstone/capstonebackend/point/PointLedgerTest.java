@@ -2,6 +2,7 @@ package com.injecapstone.capstonebackend.point;
 
 import com.injecapstone.capstonebackend.global.error.BusinessException;
 import com.injecapstone.capstonebackend.point.domain.PointTransaction;
+import com.injecapstone.capstonebackend.point.dto.PointHistoryDirection;
 import com.injecapstone.capstonebackend.point.dto.PointHistoryResponse;
 import com.injecapstone.capstonebackend.point.dto.PointHistoryResponse.Item;
 import com.injecapstone.capstonebackend.point.dto.PointHistoryResponse.Type;
@@ -81,6 +82,25 @@ class PointLedgerTest {
                 ), 1, 2, false
         ));
         assertThat(points.getHistory(user.getId(), 2, 2).items()).isEmpty();
+    }
+
+    @Test
+    void filtersHistoryBeforePagingAndOnlyIncludesTheUsersTransactions() {
+        User user = createUser("history-filter");
+        User other = createUser("history-filter-other");
+        Instant earlier = RECORDED_AT.minusSeconds(60);
+
+        transactions.save(new PointTransaction(user, 1, "video-click:2026-11-23", earlier));
+        transactions.save(new PointTransaction(user, 3, "quiz-weekly:2026-11-16:1", RECORDED_AT));
+        transactions.save(new PointTransaction(user, -2, "shop-purchase:item", RECORDED_AT));
+        transactions.save(new PointTransaction(other, -5, "shop-purchase:other", RECORDED_AT.plusSeconds(60)));
+
+        assertThat(points.getHistory(user.getId(), 0, 1, PointHistoryDirection.EARNED))
+                .isEqualTo(new PointHistoryResponse(List.of(new Item(3, Type.WEEKLY_QUIZ, RECORDED_AT)), 0, 1, true));
+        assertThat(points.getHistory(user.getId(), 1, 1, PointHistoryDirection.EARNED))
+                .isEqualTo(new PointHistoryResponse(List.of(new Item(1, Type.VIDEO_CLICK, earlier)), 1, 1, false));
+        assertThat(points.getHistory(user.getId(), 0, 1, PointHistoryDirection.SPENT))
+                .isEqualTo(new PointHistoryResponse(List.of(new Item(-2, Type.SHOP_PURCHASE, RECORDED_AT)), 0, 1, false));
     }
 
     @Test
