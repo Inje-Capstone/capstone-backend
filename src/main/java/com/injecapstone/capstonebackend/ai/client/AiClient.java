@@ -18,6 +18,8 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import com.injecapstone.capstonebackend.ai.dto.AiGameSummary;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import java.util.Map;
 import java.net.URI;
 import java.util.List;
 import java.util.Optional;
@@ -107,6 +109,28 @@ public class AiClient {
         return games.stream().anyMatch(game ->
                 game != null && gameId.equals(game.id()) && game.hasVideo()
         );
+    }
+
+    public List<Integer> watchedInnings(String gameId, List<WatchRange> ranges) {
+        var result = call(() -> api.post()
+                .uri("/api/games/{gameId}/innings-watched", gameId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("ranges", ranges))
+                .retrieve()
+                .body(WatchedInningsResponse.class));
+
+        if (result == null || result.innings() == null
+                || result.innings().stream().anyMatch(inning -> inning == null || inning < 1)) {
+            throw unavailable("이닝 시청 분석 응답에 유효한 이닝 목록이 없음");
+        }
+        return result.innings();
+    }
+
+    public record WatchRange(int start, int end) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record WatchedInningsResponse(List<Integer> innings) {
     }
 
     // 없는 문항이면 빈 값 — 호출하는 쪽이 임시 문항(예전 풀이 기록)으로 넘어갈 수 있게

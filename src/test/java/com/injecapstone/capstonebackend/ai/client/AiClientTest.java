@@ -61,6 +61,22 @@ class AiClientTest {
     }
 
     @Test
+    void 시청_구간을_보내고_인정된_이닝만_읽는다() {
+        server.expect(requestTo(BASE + "/api/games/game-a/innings-watched"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().json("""
+                    {"ranges":[{"start":10,"end":120}]}
+                    """))
+                .andRespond(withSuccess("""
+                    {"game_id":"game-a","innings":[1,2],"innings_count":2,"halves":[]}
+                    """, MediaType.APPLICATION_JSON));
+
+        assertThat(client.watchedInnings("game-a", List.of(new AiClient.WatchRange(10, 120))))
+                .containsExactly(1, 2);
+        server.verify();
+    }
+
+    @Test
     void 진단_채점은_답을_그대로_보내고_가중치는_무시한다() {
         server.expect(requestTo(BASE + "/api/backend/onboarding/diagnosis"))
                 .andExpect(method(HttpMethod.POST))

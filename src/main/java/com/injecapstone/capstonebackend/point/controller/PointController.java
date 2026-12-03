@@ -9,6 +9,7 @@ import com.injecapstone.capstonebackend.point.dto.VideoInningRewardStatusRespons
 import com.injecapstone.capstonebackend.point.dto.WeeklyQuizRewardProgressResponse;
 import com.injecapstone.capstonebackend.point.service.PointService;
 import com.injecapstone.capstonebackend.point.service.VideoClickRewardService;
+import com.injecapstone.capstonebackend.point.service.VideoInningRewardService;
 import com.injecapstone.capstonebackend.point.service.WeeklyQuizRewardProgressService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -34,6 +35,7 @@ public class PointController {
     private final PointService pointService;
     private final VideoClickRewardService videoClickRewardService;
     private final WeeklyQuizRewardProgressService weeklyQuizRewardProgressService;
+    private final VideoInningRewardService videoInningRewardService;
 
     @Operation(
             summary = "내 보유 포인트 조회",
