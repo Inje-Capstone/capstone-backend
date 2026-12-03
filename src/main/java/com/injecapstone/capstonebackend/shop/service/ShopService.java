@@ -118,7 +118,7 @@ public class ShopService {
     }
 
     private User lockUser(Long userId) {
-        return users.findByIdForPointUpdate(userId)
+        return users.findByIdForUpdate(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
     }
 
