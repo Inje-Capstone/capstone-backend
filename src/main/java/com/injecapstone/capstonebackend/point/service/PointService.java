@@ -102,7 +102,7 @@ public class PointService {
         LocalDate rewardDate = LocalDate.ofInstant(clickedAt, SEOUL);
         String eventKey = VIDEO_CLICK_PREFIX + rewardDate;
 
-        User user = userRepository.findByIdForPointUpdate(userId)
+        User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
         if (pointTransactionRepository.existsByUser_IdAndEventKey(userId, eventKey)) {
@@ -131,7 +131,7 @@ public class PointService {
         Instant recordedAt = awardedAt.truncatedTo(ChronoUnit.MICROS);
         LocalDate rewardDate = LocalDate.ofInstant(recordedAt, SEOUL);
         String encodedGameId = HexFormat.of().formatHex(gameId.getBytes(StandardCharsets.UTF_8));
-        User user = userRepository.findByIdForPointUpdate(userId)
+        User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
         long remaining = DAILY_VIDEO_INNING_LIMIT - countVideoInningAwards(userId, rewardDate);
@@ -176,7 +176,7 @@ public class PointService {
             return 0;
         }
 
-        User user = userRepository.findByIdForPointUpdate(userId)
+        User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
         int awardedPoints = 0;
