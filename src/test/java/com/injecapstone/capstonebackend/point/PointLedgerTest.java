@@ -178,6 +178,24 @@ class PointLedgerTest {
         assertThat(points.getBalance(first.getId())).isEqualTo(2L);
         assertThat(points.getBalance(second.getId())).isEqualTo(1L);
     }
+    @Test
+    void batchInningAwardsRespectExistingClaimsAndDailyCap() {
+        User user = createUser("inning-batch");
+
+        assertThat(points.awardVideoInnings(
+                user.getId(), "game-a", List.of(1, 2, 3, 4, 5, 6, 7, 8), RECORDED_AT
+        )).isEqualTo(8);
+
+        assertThat(points.awardVideoInnings(
+                user.getId(), "game-a", List.of(8, 9, 9, 10), RECORDED_AT
+        )).isEqualTo(1);
+
+        assertThat(points.awardVideoInnings(
+                user.getId(), "game-a", List.of(9, 10), RECORDED_AT
+        )).isZero();
+
+        assertThat(points.getBalance(user.getId())).isEqualTo(9L);
+    }
 
     @Test
     void capsInningAwardsAtNineAcrossGamesAndResetsAtSeoulMidnight() {

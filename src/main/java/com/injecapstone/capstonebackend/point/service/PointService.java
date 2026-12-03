@@ -14,6 +14,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.nio.charset.StandardCharsets;
 import java.time.DayOfWeek;
 import java.time.Instant;
@@ -114,29 +115,39 @@ public class PointService {
 
     @Transactional
     public boolean awardVideoInning(Long userId, String gameId, int inning, Instant awardedAt) {
-        if (gameId == null || !gameId.matches("[A-Za-z0-9_-]{1,64}") || inning < 1) {
+        return awardVideoInnings(userId, gameId, List.of(inning), awardedAt) == 1;
+    }
+
+    @Transactional
+    public int awardVideoInnings(Long userId, String gameId, List<Integer> innings, Instant awardedAt) {
+        if (gameId == null || !gameId.matches("[A-Za-z0-9_-]{1,64}")
+                || innings.stream().anyMatch(inning -> inning == null || inning < 1)) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        if (innings.isEmpty()) {
+            return 0;
         }
 
         Instant recordedAt = awardedAt.truncatedTo(ChronoUnit.MICROS);
         LocalDate rewardDate = LocalDate.ofInstant(recordedAt, SEOUL);
-
         String encodedGameId = HexFormat.of().formatHex(gameId.getBytes(StandardCharsets.UTF_8));
-        String eventKey = VIDEO_INNING_PREFIX + encodedGameId + ":" + inning;
-
         User user = userRepository.findByIdForPointUpdate(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
-        if (pointTransactionRepository.existsByUser_IdAndEventKey(userId, eventKey)) {
-            return false;
-        }
+        long remaining = DAILY_VIDEO_INNING_LIMIT - countVideoInningAwards(userId, rewardDate);
+        int awardedPoints = 0;
+        for (int inning : innings.stream().distinct().sorted().toList()) {
+            if (awardedPoints >= remaining) {
+                break;
+            }
 
-        if (countVideoInningAwards(userId, rewardDate) >= DAILY_VIDEO_INNING_LIMIT) {
-            return false;
+            String eventKey = VIDEO_INNING_PREFIX + encodedGameId + ":" + inning;
+            if (!pointTransactionRepository.existsByUser_IdAndEventKey(userId, eventKey)) {
+                pointTransactionRepository.save(new PointTransaction(user, 1, eventKey, recordedAt));
+                awardedPoints++;
+            }
         }
-
-        pointTransactionRepository.save(new PointTransaction(user, 1, eventKey, recordedAt));
-        return true;
+        return awardedPoints;
     }
 
     private long countVideoInningAwards(Long userId, LocalDate rewardDate) {
