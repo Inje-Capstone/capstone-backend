@@ -4,6 +4,7 @@ import com.injecapstone.capstonebackend.global.error.BusinessException;
 import com.injecapstone.capstonebackend.global.error.ErrorCode;
 import com.injecapstone.capstonebackend.user.domain.User;
 import com.injecapstone.capstonebackend.user.repository.UserRepository;
+import com.injecapstone.capstonebackend.ticket.service.TicketImageCleanup;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -15,6 +16,7 @@ public class AccountWithdrawalService {
 
     private final UserRepository userRepository;
     private final EntityManager entityManager;
+    private final TicketImageCleanup ticketImageCleanup;
 
     @Transactional
     public void withdraw(Long userId) {
@@ -27,7 +29,7 @@ public class AccountWithdrawalService {
         delete("delete from QuizAttempt e where e.user.id = :userId", userId);
         delete("delete from PointTransaction e where e.user.id = :userId", userId);
         delete("delete from OwnedShopItem e where e.user.id = :userId", userId);
-
+        ticketImageCleanup.removeAccountSubmissions(userId);
         userRepository.delete(user);
     }
 

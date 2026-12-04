@@ -68,6 +68,26 @@ public enum ErrorCode {
             "포인트가 부족해요."
     ),
 
+    TICKET_IMAGE_INVALID(
+            HttpStatus.BAD_REQUEST,
+            "JPG 또는 PNG 티켓 사진을 올려주세요."
+    ),
+
+    TICKET_IMAGE_TOO_LARGE(
+            HttpStatus.CONTENT_TOO_LARGE,
+            "5MB 이하의 티켓 사진을 올려주세요."
+    ),
+
+    TICKET_IMAGE_RESOLUTION_TOO_LARGE(
+            HttpStatus.CONTENT_TOO_LARGE,
+            "사진 해상도를 2,400만 화소 이하로 줄여주세요."
+    ),
+
+    TICKET_STORAGE_UNAVAILABLE(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "티켓 사진 저장소를 사용할 수 없어요."
+    ),
+
     AI_ENDPOINT_NOT_FOUND(
             HttpStatus.NOT_FOUND,
             "지원하지 않는 AI 경로입니다."
