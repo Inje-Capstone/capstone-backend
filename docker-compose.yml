@@ -89,6 +89,9 @@ services:
       ANTHROPIC_WORKSPACE_ID: ${ANTHROPIC_WORKSPACE_ID:-}
       ROOKIE_CORS_ORIGINS: ${FRONTEND_URL:-https://injecapstone.com}
 
+      TICKET_S3_BUCKET: ${TICKET_S3_BUCKET:-}
+      TICKET_S3_REGION: ${TICKET_S3_REGION:-}
+
 
 volumes:
   mysql-data:

@@ -1,0 +1,174 @@
+package com.injecapstone.capstonebackend.ticket.service;
+
+import com.injecapstone.capstonebackend.global.error.BusinessException;
+import com.injecapstone.capstonebackend.global.error.ErrorCode;
+import com.injecapstone.capstonebackend.global.jwt.JwtTokenProvider;
+import com.injecapstone.capstonebackend.ticket.domain.TicketStatus;
+import com.injecapstone.capstonebackend.ticket.repository.TicketSubmissionRepository;
+import com.injecapstone.capstonebackend.user.domain.User;
+import com.injecapstone.capstonebackend.user.repository.UserRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import com.injecapstone.capstonebackend.ticket.repository.TicketImageDeletionRepository;
+
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:ticket-upload;DB_CLOSE_DELAY=-1",
+        "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.username=sa",
+        "spring.datasource.password=",
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "jwt.secret=ticket-upload-integration-test-signing-key",
+        "spring.security.oauth2.client.registration.google.client-id=test",
+        "spring.security.oauth2.client.registration.google.client-secret=test",
+        "spring.security.oauth2.client.registration.kakao.client-id=test",
+        "spring.security.oauth2.client.registration.kakao.client-secret=test",
+        "app.password-reset.enabled=false"
+})
+@AutoConfigureMockMvc
+class TicketSubmissionTest {
+
+    private static final String URL = "/api/users/me/tickets";
+
+    @Autowired private MockMvc mvc;
+    @Autowired private UserRepository users;
+    @Autowired private JwtTokenProvider tokens;
+    @Autowired private TicketSubmissionRepository submissions;
+    @Autowired private TicketImageDeletionRepository deletions;
+    @Autowired private TicketImageCleanup cleanup;
+    @MockitoBean private TicketImageStorage storage;
+
+    @Test
+    void storesTheTicketAndReusesTheSubmissionForTheSameImage() throws Exception {
+        User user = createUser("ticket-upload");
+        MockMultipartFile image = png();
+
+        upload(user, image)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING"));
+
+        var saved = submissions.findByUser_IdOrderByIdDesc(user.getId(), PageRequest.of(0, 10))
+                .getContent().getFirst();
+
+        upload(user, image)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(saved.getId().intValue()));
+
+        assertThat(saved.getStatus()).isEqualTo(TicketStatus.PENDING);
+        assertThat(submissions.findByUser_IdOrderByIdDesc(user.getId(), PageRequest.of(0, 10))
+                .getContent()).hasSize(1);
+        verify(storage).put(eq(saved.getImageKey()), eq("image/png"), any(byte[].class));
+    }
+
+    @Test
+    void rejectsUnauthenticatedRequestsAndInvalidImages() throws Exception {
+        mvc.perform(multipart(URL).file(png())).andExpect(status().isUnauthorized());
+
+        User user = createUser("ticket-invalid");
+        var fake = new MockMultipartFile(
+                "image", "fake.png", "image/png", new byte[]{1, 2, 3}
+        );
+
+        upload(user, fake)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("TICKET_IMAGE_INVALID"));
+        verify(storage, never()).put(anyString(), anyString(), any(byte[].class));
+    }
+
+    @Test
+    void rollsBackTheSubmissionWhenStorageFails() throws Exception {
+        User user = createUser("ticket-storage-failure");
+        doThrow(new BusinessException(ErrorCode.TICKET_STORAGE_UNAVAILABLE))
+                .when(storage).put(anyString(), anyString(), any(byte[].class));
+
+        upload(user, png())
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("TICKET_STORAGE_UNAVAILABLE"));
+
+        assertThat(submissions.findByUser_IdOrderByIdDesc(user.getId(), PageRequest.of(0, 10))
+                .getContent()).isEmpty();
+        verify(storage).deleteAfterRollback(anyString());
+    }
+
+    @Test
+    void queuesTicketImageOnWithdrawalAndRetriesFailedDeletion() throws Exception {
+        User user = createUser("ticket-withdrawal");
+        upload(user, png()).andExpect(status().isOk());
+
+        var ticket = submissions.findByUser_IdOrderByIdDesc(user.getId(), PageRequest.of(0, 10))
+                .getContent().getFirst();
+        String imageKey = ticket.getImageKey();
+
+        mvc.perform(delete("/api/users/me")
+                        .header("Authorization", "Bearer " + tokens.createAccessToken(user)))
+                .andExpect(status().isNoContent());
+
+        assertThat(users.existsById(user.getId())).isFalse();
+        assertThat(submissions.findById(ticket.getId())).isEmpty();
+        assertThat(deletions.findById(imageKey)).isPresent();
+
+        // 테스트에서 직접 호출한 삭제 작업만 실행해요.
+        Thread testThread = Thread.currentThread();
+        when(storage.isAvailable()).thenAnswer(call -> Thread.currentThread() == testThread);
+        doThrow(new IllegalStateException("Temporary S3 failure"))
+                .doNothing()
+                .when(storage).delete(imageKey);
+
+        cleanup.deleteQueuedImages();
+
+        var queued = deletions.findById(imageKey).orElseThrow();
+        assertThat(queued.getNextAttemptAtUtc()).isAfter(LocalDateTime.now(ZoneOffset.UTC));
+
+        cleanup.deleteQueuedImages();
+        verify(storage).delete(imageKey);
+
+        deletions.defer(imageKey, LocalDateTime.now(ZoneOffset.UTC).minusSeconds(1));
+        cleanup.deleteQueuedImages();
+
+        verify(storage, times(2)).delete(imageKey);
+        assertThat(deletions.findById(imageKey)).isEmpty();
+    }
+
+    private ResultActions upload(User user, MockMultipartFile image) throws Exception {
+        return mvc.perform(multipart(URL).file(image)
+                .header("Authorization", "Bearer " + tokens.createAccessToken(user)));
+    }
+
+    private User createUser(String nickname) {
+        return users.saveAndFlush(User.create(
+                nickname + "@example.test", "hashed-password", nickname
+        ));
+    }
+
+    private static MockMultipartFile png() throws Exception {
+        var output = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB), "png", output);
+        return new MockMultipartFile("image", "ticket.png", "image/png", output.toByteArray());
+    }
+}
