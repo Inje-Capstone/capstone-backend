@@ -2,11 +2,13 @@ package com.injecapstone.capstonebackend.ticket.service;
 
 import com.injecapstone.capstonebackend.global.error.BusinessException;
 import com.injecapstone.capstonebackend.global.error.ErrorCode;
+import com.injecapstone.capstonebackend.point.service.PointService;
 import com.injecapstone.capstonebackend.ticket.domain.TicketStatus;
 import com.injecapstone.capstonebackend.ticket.domain.TicketSubmission;
 import com.injecapstone.capstonebackend.ticket.repository.TicketSubmissionRepository;
 import com.injecapstone.capstonebackend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -27,10 +29,15 @@ import java.util.UUID;
 public class TicketSubmissionService {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+    private static final int DEMO_UPLOAD_THRESHOLD = 2;
 
     private final TicketSubmissionRepository submissions;
     private final UserRepository users;
     private final TicketImageStorage storage;
+    private final PointService points;
+
+    @Value("${app.tickets.demo-reward-user-id}")
+    private long demoRewardUserId;
 
     @Transactional
     public SubmissionResponse submit(Long userId, MultipartFile file) {
@@ -42,7 +49,7 @@ public class TicketSubmissionService {
 
         var existing = submissions.findByUser_IdAndImageHash(userId, image.hash());
         if (existing.isPresent()) {
-            return response(existing.get());
+            return response(existing.get(), 0);
         }
 
         LocalDate weekStart = LocalDate.ofInstant(now, SEOUL)
@@ -64,17 +71,27 @@ public class TicketSubmissionService {
         });
 
         storage.put(key, image.mediaType(), image.bytes());
-        return response(submission);
+
+        int awardedPoints = 0;
+        if (demoRewardUserId > 0 && demoRewardUserId == userId
+                && submissions.countByUser_IdAndWeekStart(userId, weekStart) >= DEMO_UPLOAD_THRESHOLD) {
+            awardedPoints = points.awardWeeklyTicketReward(userId, weekStart, now);
+        }
+
+        return response(submission, awardedPoints);
     }
 
-    private static SubmissionResponse response(TicketSubmission submission) {
+    private static SubmissionResponse response(TicketSubmission submission, int awardedPoints) {
         return new SubmissionResponse(
                 submission.getId(),
                 submission.getWeekStart(),
-                submission.getStatus()
+                submission.getStatus(),
+                awardedPoints
         );
     }
 
-    public record SubmissionResponse(Long id, LocalDate weekStart, TicketStatus status) {
+    public record SubmissionResponse(
+            Long id, LocalDate weekStart, TicketStatus status, int awardedPoints
+    ) {
     }
 }

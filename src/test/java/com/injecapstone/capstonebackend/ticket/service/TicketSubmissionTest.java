@@ -3,7 +3,10 @@ package com.injecapstone.capstonebackend.ticket.service;
 import com.injecapstone.capstonebackend.global.error.BusinessException;
 import com.injecapstone.capstonebackend.global.error.ErrorCode;
 import com.injecapstone.capstonebackend.global.jwt.JwtTokenProvider;
+import com.injecapstone.capstonebackend.point.dto.PointHistoryResponse;
+import com.injecapstone.capstonebackend.point.service.PointService;
 import com.injecapstone.capstonebackend.ticket.domain.TicketStatus;
+import com.injecapstone.capstonebackend.ticket.repository.TicketImageDeletionRepository;
 import com.injecapstone.capstonebackend.ticket.repository.TicketSubmissionRepository;
 import com.injecapstone.capstonebackend.user.domain.User;
 import com.injecapstone.capstonebackend.user.repository.UserRepository;
@@ -14,26 +17,26 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import com.injecapstone.capstonebackend.ticket.repository.TicketImageDeletionRepository;
 
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -62,6 +65,8 @@ class TicketSubmissionTest {
     @Autowired private TicketSubmissionRepository submissions;
     @Autowired private TicketImageDeletionRepository deletions;
     @Autowired private TicketImageCleanup cleanup;
+    @Autowired private TicketSubmissionService ticketService;
+    @Autowired private PointService points;
     @MockitoBean private TicketImageStorage storage;
 
     @Test
@@ -155,6 +160,58 @@ class TicketSubmissionTest {
         assertThat(deletions.findById(imageKey)).isEmpty();
     }
 
+    @Test
+    void awardsOnlyTheConfiguredDemoAccountOnceForTwoDistinctUploads() throws Exception {
+        User demo = createUser("ticket-demo-account");
+        User regular = createUser("ticket-regular-account");
+        ReflectionTestUtils.setField(ticketService, "demoRewardUserId", demo.getId().longValue());
+
+        try {
+            upload(demo, png(1)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("PENDING"))
+                    .andExpect(jsonPath("$.awardedPoints").value(0));
+            upload(demo, png(1)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.awardedPoints").value(0));
+            upload(demo, png(2)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.awardedPoints").value(40));
+            upload(demo, png(3)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.awardedPoints").value(0));
+
+            upload(regular, png(4)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.awardedPoints").value(0));
+            upload(regular, png(5)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.awardedPoints").value(0));
+
+            assertThat(points.getBalance(demo.getId())).isEqualTo(40);
+            assertThat(points.getBalance(regular.getId())).isZero();
+            assertThat(points.getHistory(demo.getId(), 0, 10).items()).singleElement()
+                    .satisfies(item -> assertThat(item.type()).isEqualTo(PointHistoryResponse.Type.WEEKLY_TICKET));
+        } finally {
+            ReflectionTestUtils.setField(ticketService, "demoRewardUserId", 0L);
+        }
+    }
+
+    @Test
+    void failedSecondUploadDoesNotTriggerDemoReward() throws Exception {
+        User demo = createUser("ticket-demo-storage-failure");
+        ReflectionTestUtils.setField(ticketService, "demoRewardUserId", demo.getId().longValue());
+
+        try {
+            upload(demo, png(6)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.awardedPoints").value(0));
+            doThrow(new BusinessException(ErrorCode.TICKET_STORAGE_UNAVAILABLE))
+                    .when(storage).put(anyString(), anyString(), any(byte[].class));
+
+            upload(demo, png(7)).andExpect(status().isServiceUnavailable());
+
+            assertThat(points.getBalance(demo.getId())).isZero();
+            assertThat(submissions.findByUser_IdOrderByIdDesc(demo.getId(), PageRequest.of(0, 10))
+                    .getContent()).hasSize(1);
+        } finally {
+            ReflectionTestUtils.setField(ticketService, "demoRewardUserId", 0L);
+        }
+    }
+
     private ResultActions upload(User user, MockMultipartFile image) throws Exception {
         return mvc.perform(multipart(URL).file(image)
                 .header("Authorization", "Bearer " + tokens.createAccessToken(user)));
@@ -167,8 +224,14 @@ class TicketSubmissionTest {
     }
 
     private static MockMultipartFile png() throws Exception {
+        return png(0);
+    }
+
+    private static MockMultipartFile png(int pixel) throws Exception {
         var output = new ByteArrayOutputStream();
-        ImageIO.write(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB), "png", output);
+        var image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+        image.setRGB(0, 0, pixel);
+        ImageIO.write(image, "png", output);
         return new MockMultipartFile("image", "ticket.png", "image/png", output.toByteArray());
     }
 }
