@@ -35,6 +35,8 @@ public class PointService {
     private static final String WEEKLY_QUIZ_PREFIX = "quiz-weekly:";
     private static final int DAILY_VIDEO_INNING_LIMIT = 9;
     private static final int MAX_HISTORY_PAGE_SIZE = 100;
+    private static final String WEEKLY_TICKET_PREFIX = "ticket-weekly:";
+    private static final int WEEKLY_TICKET_REWARD_POINTS = 40;
 
     private final PointTransactionRepository pointTransactionRepository;
     private final UserRepository userRepository;
@@ -90,6 +92,9 @@ public class PointService {
         }
         if (eventKey.startsWith(WEEKLY_QUIZ_PREFIX)) {
             return PointHistoryResponse.Type.WEEKLY_QUIZ;
+        }
+        if (eventKey.startsWith(WEEKLY_TICKET_PREFIX)) {
+            return PointHistoryResponse.Type.WEEKLY_TICKET;
         }
         if (eventKey.startsWith(PointTransaction.SHOP_PURCHASE_PREFIX)) {
             return PointHistoryResponse.Type.SHOP_PURCHASE;
@@ -158,6 +163,22 @@ public class PointService {
 
     private static Instant startOfSeoulDay(LocalDate date) {
         return date.atStartOfDay(SEOUL).toInstant();
+    }
+
+    @Transactional
+    public int awardWeeklyTicketReward(Long userId, LocalDate weekStart, Instant awardedAt) {
+        User user = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+
+        String eventKey = WEEKLY_TICKET_PREFIX + weekStart;
+        if (pointTransactionRepository.existsByUser_IdAndEventKey(userId, eventKey)) {
+            return 0;
+        }
+
+        pointTransactionRepository.save(
+                new PointTransaction(user, WEEKLY_TICKET_REWARD_POINTS, eventKey, awardedAt)
+        );
+        return WEEKLY_TICKET_REWARD_POINTS;
     }
 
     @Transactional
