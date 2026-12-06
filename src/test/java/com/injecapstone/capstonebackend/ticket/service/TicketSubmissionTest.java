@@ -37,6 +37,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -89,6 +90,31 @@ class TicketSubmissionTest {
         assertThat(submissions.findByUser_IdOrderByIdDesc(user.getId(), PageRequest.of(0, 10))
                 .getContent()).hasSize(1);
         verify(storage).put(eq(saved.getImageKey()), eq("image/png"), any(byte[].class));
+    }
+
+    @Test
+    void onlyTheOwnerCanReadASubmission() throws Exception {
+        User owner = createUser("ticket-read-owner");
+        User other = createUser("ticket-read-other");
+        upload(owner, png()).andExpect(status().isOk());
+        Long ticketId = submissions.findByUser_IdOrderByIdDesc(owner.getId(), PageRequest.of(0, 1))
+                .getContent().getFirst().getId();
+        String ownerToken = "Bearer " + tokens.createAccessToken(owner);
+        String otherToken = "Bearer " + tokens.createAccessToken(other);
+
+        mvc.perform(get(URL)).andExpect(status().isUnauthorized());
+        mvc.perform(get(URL).header("Authorization", ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(ticketId.intValue()));
+        mvc.perform(get(URL + "/{id}", ticketId).header("Authorization", ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.imageKey").doesNotExist());
+        mvc.perform(get(URL).header("Authorization", otherToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+        mvc.perform(get(URL + "/{id}", ticketId).header("Authorization", otherToken))
+                .andExpect(status().isNotFound());
     }
 
     @Test

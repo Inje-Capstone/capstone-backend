@@ -16,8 +16,10 @@ import com.injecapstone.capstonebackend.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.data.domain.PageRequest;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
@@ -71,6 +73,44 @@ class LearningQuizServiceTest {
         assertThat(questions.get(0).questionId()).isEqualTo(1001);
         assertThat(questions.get(0).options()).extracting("text")
                 .containsExactly("보크", "도루", "번트", "병살");
+    }
+
+    @Test
+    void 선택한_날짜를_모두_조회하고_같은_문항은_한_번만_반환한다() {
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+        LocalDate yesterday = today.minusDays(1);
+        var first = new AiQuizQuestion(1001, "balk", "보크는?", OPTIONS);
+        var second = new AiQuizQuestion(1002, "steal", "도루는?", OPTIONS);
+        when(ai.quizQuestions(5, "7-" + yesterday)).thenReturn(List.of(first));
+        when(ai.quizQuestions(5, "7-" + today)).thenReturn(List.of(first, second));
+
+        assertThat(service.getQuestions(7L, yesterday, today))
+                .extracting(QuizQuestionResponse::questionId).containsExactly(1001, 1002);
+        verify(ai).quizQuestions(5, "7-" + yesterday);
+        verify(ai).quizQuestions(5, "7-" + today);
+    }
+
+    @Test
+    void 날짜_범위가_7일을_넘거나_미래를_포함하면_거부한다() {
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+
+        assertThatThrownBy(() -> service.getQuestions(7L, today.minusDays(7), today))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.getQuestions(7L, today, today.plusDays(1)))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void 기간별_기록은_한국_자정부터_저장_시간대로_변환한다() {
+        LocalDate day = LocalDate.of(2026, 12, 5);
+        ZoneId seoul = ZoneId.of("Asia/Seoul");
+        LocalDateTime start = day.atStartOfDay(seoul).withZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime();
+        LocalDateTime end = day.plusDays(1).atStartOfDay(seoul).minusNanos(1_000)
+                .withZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime();
+
+        service.getMyAttempts(7L, null, day, day);
+
+        verify(attemptRepository).findMyAttempts(7L, null, start, end, PageRequest.of(0, 10));
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.injecapstone.capstonebackend.user.controller;
 
 import com.injecapstone.capstonebackend.user.dto.MyProfileResponse;
 import com.injecapstone.capstonebackend.user.dto.NicknameUpdateRequest;
+import com.injecapstone.capstonebackend.user.dto.PasswordChangeRequest;
 import com.injecapstone.capstonebackend.user.service.AccountWithdrawalService;
 import com.injecapstone.capstonebackend.user.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -73,6 +74,16 @@ public class UserController {
                 userService.updateNickname(userId, request.nickname())
         );
     }
+    @Operation(summary = "내 비밀번호 변경", description = "현재 비밀번호를 확인하고 새 비밀번호를 저장합니다.")
+    @PatchMapping("/me/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changePassword(
+            @AuthenticationPrincipal Long userId,
+            @Valid @RequestBody PasswordChangeRequest request
+    ) {
+        userService.changePassword(userId, request.currentPassword(), request.newPassword());
+    }
+
     // 로그인한 사용자의 경기 알림 수신 설정 변경
     @Operation(
             summary = "경기 알림 수신 설정 변경",

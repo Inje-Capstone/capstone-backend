@@ -1,5 +1,6 @@
 package com.injecapstone.capstonebackend.user.service;
 
+import com.injecapstone.capstonebackend.auth.passwordreset.repository.PasswordResetTokenRepository;
 import com.injecapstone.capstonebackend.global.error.BusinessException;
 import com.injecapstone.capstonebackend.global.error.ErrorCode;
 import com.injecapstone.capstonebackend.user.domain.User;
@@ -8,6 +9,7 @@ import com.injecapstone.capstonebackend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.injecapstone.capstonebackend.user.domain.SupportedTeam;
@@ -24,6 +26,23 @@ import java.util.List;
 public class UserService {
 
     private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final PasswordResetTokenRepository passwordResetTokens;
+
+    @Transactional
+    public void changePassword(Long userId, String currentPassword, String newPassword) {
+        User user = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        if (user.getPassword() == null) {
+            throw new BusinessException(ErrorCode.PASSWORD_CHANGE_UNAVAILABLE);
+        }
+        if (!passwordEncoder.matches(currentPassword, user.getPassword())) {
+            throw new BusinessException(ErrorCode.INCORRECT_CURRENT_PASSWORD);
+        }
+
+        user.changePassword(passwordEncoder.encode(newPassword));
+        passwordResetTokens.deleteById(userId);
+    }
 
     // JWT로 인증된 사용자의 기본 정보와 학습 설정 조회
     public MyProfileResponse getMyProfile(Long userId) {

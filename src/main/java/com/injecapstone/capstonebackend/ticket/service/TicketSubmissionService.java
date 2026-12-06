@@ -9,6 +9,7 @@ import com.injecapstone.capstonebackend.ticket.repository.TicketSubmissionReposi
 import com.injecapstone.capstonebackend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -22,6 +23,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.TemporalAdjusters;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -38,6 +40,20 @@ public class TicketSubmissionService {
 
     @Value("${app.tickets.demo-reward-user-id}")
     private long demoRewardUserId;
+
+    @Transactional(readOnly = true)
+    public List<TicketStatusResponse> recentSubmissions(Long userId) {
+        return submissions.findByUser_IdOrderByIdDesc(userId, PageRequest.of(0, 20))
+                .map(TicketStatusResponse::from)
+                .getContent();
+    }
+
+    @Transactional(readOnly = true)
+    public TicketStatusResponse getSubmission(Long userId, Long submissionId) {
+        return submissions.findByIdAndUser_Id(submissionId, userId)
+                .map(TicketStatusResponse::from)
+                .orElseThrow(() -> new BusinessException(ErrorCode.TICKET_NOT_FOUND));
+    }
 
     @Transactional
     public SubmissionResponse submit(Long userId, MultipartFile file) {
@@ -88,6 +104,12 @@ public class TicketSubmissionService {
                 submission.getStatus(),
                 awardedPoints
         );
+    }
+
+    public record TicketStatusResponse(Long id, LocalDate weekStart, TicketStatus status) {
+        private static TicketStatusResponse from(TicketSubmission submission) {
+            return new TicketStatusResponse(submission.getId(), submission.getWeekStart(), submission.getStatus());
+        }
     }
 
     public record SubmissionResponse(

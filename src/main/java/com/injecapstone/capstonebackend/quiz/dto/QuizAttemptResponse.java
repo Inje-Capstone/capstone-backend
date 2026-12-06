@@ -16,7 +16,7 @@ public record QuizAttemptResponse(
                 attempt.getQuestionId(),
                 attempt.getSelectedOptionId(),
                 attempt.isCorrect(),
-                attempt.getSubmittedAt(),
+                attempt.submittedAtInSeoul(),
                 attempt.getId()
         );
     }
