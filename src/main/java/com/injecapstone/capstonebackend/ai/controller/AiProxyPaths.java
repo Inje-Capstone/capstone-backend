@@ -1,5 +1,7 @@
 package com.injecapstone.capstonebackend.ai.controller;
 
+import org.springframework.http.HttpMethod;
+
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -25,6 +27,9 @@ public final class AiProxyPaths {
             "/api/cheer-songs"
     );
 
+    private static final Pattern TEAM_ANALYSIS =
+            Pattern.compile("/api/teams/(?:[A-Za-z0-9_.~-]|%[A-Fa-f0-9]{2})+/analysis");
+
     private static final Pattern SAFE_PATH = Pattern.compile("^/api/[A-Za-z0-9_.~%/-]+$");
 
     private static final List<String> FORBIDDEN = List.of(
@@ -36,9 +41,10 @@ public final class AiProxyPaths {
 
     /**
      * @param requestPath 컨텍스트 경로를 뺀 요청 경로(인코딩된 그대로), 예: {@code /api/ai/api/games}
+     * @param method 요청의 HTTP 메서드
      * @return AI 쪽 경로(예: {@code /api/games}), 허용하지 않으면 null
      */
-    public static String target(String requestPath) {
+    public static String target(String requestPath, HttpMethod method) {
         if (requestPath == null || !requestPath.startsWith(PREFIX + "/")) {
             return null;
         }
@@ -49,6 +55,10 @@ public final class AiProxyPaths {
         if (!SAFE_PATH.matcher(path).matches()
                 || FORBIDDEN.stream().anyMatch(lower::contains)) {
             return null;
+        }
+
+        if (TEAM_ANALYSIS.matcher(path).matches()) {
+            return HttpMethod.GET.equals(method) ? path : null;
         }
 
         boolean allowed = ALLOWED.stream().anyMatch(prefix ->
