@@ -24,6 +24,16 @@ public enum ErrorCode {
             "이메일 또는 비밀번호가 올바르지 않습니다."
     ),
 
+    INCORRECT_CURRENT_PASSWORD(
+            HttpStatus.BAD_REQUEST,
+            "현재 비밀번호가 올바르지 않아요."
+    ),
+
+    PASSWORD_CHANGE_UNAVAILABLE(
+            HttpStatus.BAD_REQUEST,
+            "소셜 로그인 계정은 가입한 소셜 서비스에서 비밀번호를 변경해주세요."
+    ),
+
     INVALID_OAUTH_LOGIN_CODE(
             HttpStatus.BAD_REQUEST,
             "유효하지 않거나 만료된 로그인 코드입니다."
@@ -66,6 +76,11 @@ public enum ErrorCode {
     INSUFFICIENT_POINTS(
             HttpStatus.CONFLICT,
             "포인트가 부족해요."
+    ),
+
+    TICKET_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "티켓 제출 내역을 찾을 수 없어요."
     ),
 
     TICKET_IMAGE_INVALID(

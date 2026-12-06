@@ -24,6 +24,8 @@ public interface TicketSubmissionRepository extends JpaRepository<TicketSubmissi
 
     Optional<TicketSubmission> findByUser_IdAndImageHash(Long userId, String imageHash);
 
+    Optional<TicketSubmission> findByIdAndUser_Id(Long id, Long userId);
+
     long countByUser_IdAndWeekStartAndStatus(Long userId, LocalDate weekStart, TicketStatus status);
     long countByUser_IdAndWeekStart(Long userId, LocalDate weekStart);
 

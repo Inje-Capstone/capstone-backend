@@ -1,5 +1,6 @@
 package com.injecapstone.capstonebackend.auth.passwordreset.controller;
 
+import com.injecapstone.capstonebackend.auth.dto.NewPassword;
 import com.injecapstone.capstonebackend.auth.passwordreset.service.PasswordResetMailService;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
@@ -55,7 +56,7 @@ public class PasswordResetRequestController {
 
     public record ResetPasswordRequest(
             @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{43}") String token,
-            @NotBlank @Size(min = 8, max = 20) String newPassword
+            @NewPassword String newPassword
     ) {
         @Override
         public String toString() {
