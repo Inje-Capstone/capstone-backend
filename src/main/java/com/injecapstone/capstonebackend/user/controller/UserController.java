@@ -2,17 +2,22 @@ package com.injecapstone.capstonebackend.user.controller;
 
 import com.injecapstone.capstonebackend.user.dto.MyProfileResponse;
 import com.injecapstone.capstonebackend.user.dto.NicknameUpdateRequest;
+import com.injecapstone.capstonebackend.user.dto.PasswordChangeRequest;
+import com.injecapstone.capstonebackend.user.service.AccountWithdrawalService;
 import com.injecapstone.capstonebackend.user.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import com.injecapstone.capstonebackend.user.dto.GameNotificationUpdateRequest;
 import com.injecapstone.capstonebackend.user.dto.SupportedTeamRequest;
@@ -29,6 +34,7 @@ import java.util.List;
 public class UserController {
 
     private final UserService userService;
+    private final AccountWithdrawalService accountWithdrawalService;
 
     // 로그인한 사용자의 기본 정보와 학습 설정 조회
     @Operation(
@@ -42,6 +48,16 @@ public class UserController {
         return ResponseEntity.ok(
                 userService.getMyProfile(userId)
         );
+    }
+
+    @Operation(
+            summary = "내 계정 탈퇴",
+            description = "로그인한 본인의 계정과 연결된 서비스 데이터를 삭제합니다. 성공하면 응답 본문 없이 204를 반환합니다."
+    )
+    @DeleteMapping("/me")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void withdraw(@AuthenticationPrincipal Long userId) {
+        accountWithdrawalService.withdraw(userId);
     }
 
     // 로그인한 사용자의 닉네임 변경
@@ -58,6 +74,16 @@ public class UserController {
                 userService.updateNickname(userId, request.nickname())
         );
     }
+    @Operation(summary = "내 비밀번호 변경", description = "현재 비밀번호를 확인하고 새 비밀번호를 저장합니다.")
+    @PatchMapping("/me/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changePassword(
+            @AuthenticationPrincipal Long userId,
+            @Valid @RequestBody PasswordChangeRequest request
+    ) {
+        userService.changePassword(userId, request.currentPassword(), request.newPassword());
+    }
+
     // 로그인한 사용자의 경기 알림 수신 설정 변경
     @Operation(
             summary = "경기 알림 수신 설정 변경",

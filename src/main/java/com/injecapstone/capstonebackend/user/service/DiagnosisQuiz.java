@@ -14,6 +14,10 @@ import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+
+import static com.injecapstone.capstonebackend.user.dto.DiagnosisSubmitRequest.UNKNOWN_OPTION_ID;
 import java.util.Map;
 
 /**
@@ -33,19 +37,19 @@ public class DiagnosisQuiz {
             new Question(
                     1,
                     "한 팀이 한 이닝의 공격을 마치는 아웃 개수는?",
-                    List.of("2개", "3개", "4개"),
+                    List.of("2개", "3개", "4개", "5개"),
                     2
             ),
             new Question(
                     2,
                     "타자가 스트라이크 3개로 아웃되는 것을 무엇이라 할까요?",
-                    List.of("볼넷", "홈런", "삼진"),
+                    List.of("볼넷", "홈런", "삼진", "도루"),
                     3
             ),
             new Question(
                     3,
                     "타자가 볼 4개를 얻어 1루로 나가는 것을 무엇이라 할까요?",
-                    List.of("볼넷", "삼진", "도루"),
+                    List.of("볼넷", "삼진", "도루", "병살"),
                     1
             )
     );
@@ -56,11 +60,10 @@ public class DiagnosisQuiz {
                     .map(question -> new DiagnosisQuestionResponse(
                             question.questionId(),
                             question.question(),
-                            question.options().stream()
+                            withUnknownOption(question.options().stream()
                                     .map(option -> new DiagnosisQuestionResponse.Option(
                                             option.optionId(), option.text()
-                                    ))
-                                    .toList()
+                                    )))
                     ))
                     .toList();
         }
@@ -69,19 +72,20 @@ public class DiagnosisQuiz {
                 .map(question -> new DiagnosisQuestionResponse(
                         question.id(),
                         question.text(),
-                        List.of(
-                                new DiagnosisQuestionResponse.Option(
-                                        1, question.options().get(0)
-                                ),
-                                new DiagnosisQuestionResponse.Option(
-                                        2, question.options().get(1)
-                                ),
-                                new DiagnosisQuestionResponse.Option(
-                                        3, question.options().get(2)
-                                )
-                        )
+                        withUnknownOption(IntStream.range(0, question.options().size())
+                                .mapToObj(index -> new DiagnosisQuestionResponse.Option(
+                                        index + 1, question.options().get(index)
+                                )))
                 ))
                 .toList();
+    }
+
+    private static List<DiagnosisQuestionResponse.Option> withUnknownOption(
+            Stream<DiagnosisQuestionResponse.Option> options
+    ) {
+        return Stream.concat(
+                options, Stream.of(new DiagnosisQuestionResponse.Option(UNKNOWN_OPTION_ID, "모르겠다"))
+        ).toList();
     }
 
     public DiagnosisResultResponse grade(
@@ -101,7 +105,7 @@ public class DiagnosisQuiz {
             boolean knownQuestion = QUESTIONS.stream()
                     .anyMatch(question -> question.id() == answer.getKey());
 
-            if (!knownQuestion || answer.getValue() < 1 || answer.getValue() > 3) {
+            if (!knownQuestion || answer.getValue() < 1 || answer.getValue() > UNKNOWN_OPTION_ID) {
                 throw new BusinessException(ErrorCode.INVALID_INPUT);
             }
         }

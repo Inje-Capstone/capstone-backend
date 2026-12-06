@@ -1,5 +1,6 @@
 package com.injecapstone.capstonebackend.global.jwt;
 
+import com.injecapstone.capstonebackend.user.repository.UserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,6 +20,7 @@ import java.util.List;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider jwtTokenProvider;
+    private final UserRepository userRepository;
 
     @Override
     protected void doFilterInternal(
@@ -32,6 +34,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (token != null && jwtTokenProvider.validateToken(token)) {
 
             Long userId = jwtTokenProvider.getUserId(token);
+            if (!userRepository.existsById(userId)) {
+                filterChain.doFilter(request, response);
+                return;
+            }
+
             String role = jwtTokenProvider.getRole(token);
 
             UsernamePasswordAuthenticationToken authentication =

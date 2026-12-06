@@ -25,6 +25,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -37,8 +38,9 @@ public class LearningQuizService {
 
     // AI 문제은행에서 하루에 내는 문항 수
     private static final int DAILY_QUESTION_COUNT = 5;
+    private static final int MAX_QUESTION_RANGE_DAYS = 7;
 
-    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+    private static final ZoneId SEOUL = QuizAttempt.DISPLAY_ZONE;
 
     private final UserRepository userRepository;
     private final QuizAttemptRepository quizAttemptRepository;
@@ -67,15 +69,31 @@ public class LearningQuizService {
 
     // AI 주소가 있으면 AI 고정 문제은행(1001번부터)에서 사용자·날짜별로 같은 문항을, 없으면 임시 문항을 낸다.
     public List<QuizQuestionResponse> getQuestions(Long userId) {
+        return getQuestions(userId, null, null);
+    }
+
+    public List<QuizQuestionResponse> getQuestions(Long userId, LocalDate startDate, LocalDate endDate) {
+        LocalDate today = LocalDate.now(SEOUL);
+        LocalDate first = startDate == null ? (endDate == null ? today : endDate) : startDate;
+        LocalDate last = endDate == null ? first : endDate;
+        validateDate(first);
+        validateDate(last);
+        if (first.isAfter(last) || last.isAfter(today) || !last.isBefore(first.plusDays(MAX_QUESTION_RANGE_DAYS))) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+
         if (!aiClient.enabled()) {
             return QUESTIONS;
         }
 
-        String seed = userId + "-" + LocalDate.now(SEOUL);
-
-        return aiClient.quizQuestions(DAILY_QUESTION_COUNT, seed).stream()
-                .map(LearningQuizService::toResponse)
-                .toList();
+        Map<Integer, QuizQuestionResponse> questions = new LinkedHashMap<>();
+        for (LocalDate date = first; !date.isAfter(last); date = date.plusDays(1)) {
+            String seed = userId + "-" + date;
+            for (AiQuizQuestion question : aiClient.quizQuestions(DAILY_QUESTION_COUNT, seed)) {
+                questions.putIfAbsent(question.questionId(), toResponse(question));
+            }
+        }
+        return List.copyOf(questions.values());
     }
 
     // AI 문항 조회(HTTP)를 DB 트랜잭션 밖에서 하려고 메서드 트랜잭션을 두지 않는다.
@@ -126,26 +144,13 @@ public class LearningQuizService {
             LocalDate startDate,
             LocalDate endDate
     ) {
-        validateDate(startDate);
-        validateDate(endDate);
-
-        if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT);
-        }
-
-        LocalDateTime startAt =
-                startDate == null ? null : startDate.atStartOfDay();
-
-        // 기존 submitted_at 컬럼의 datetime(6) 정밀도에 맞춰 종료일 전체를 포함합니다.
-        LocalDateTime endAt = endDate == null
-                ? null
-                : endDate.atTime(LocalTime.of(23, 59, 59, 999_999_000));
+        AttemptDateRange range = resolveAttemptDateRange(startDate, endDate);
 
         return quizAttemptRepository.findMyAttempts(
                         userId,
                         correct,
-                        startAt,
-                        endAt,
+                        range.startAt(),
+                        range.endAt(),
                         PageRequest.of(0, ATTEMPT_COUNT)
                 )
                 .stream()
@@ -153,18 +158,54 @@ public class LearningQuizService {
                 .toList();
     }
 
-    private void validateDate(LocalDate date) {
+    private static AttemptDateRange resolveAttemptDateRange(
+            LocalDate startDate,
+            LocalDate endDate
+    ) {
+        validateDate(startDate);
+        validateDate(endDate);
+
+        if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+
+        // QuizAttempt는 JVM 기본 시간대로 저장하지만 기간 선택은 한국 날짜를 사용한다.
+        ZoneId submissionZone = ZoneId.systemDefault();
+        return new AttemptDateRange(
+                startDate == null ? null : LocalDateTime.ofInstant(
+                        startDate.atStartOfDay(SEOUL).toInstant(), submissionZone
+                ),
+                endDate == null ? null : LocalDateTime.ofInstant(
+                        endDate.atTime(LocalTime.of(23, 59, 59, 999_999_000)).atZone(SEOUL).toInstant(),
+                        submissionZone
+                )
+        );
+    }
+
+    private static void validateDate(LocalDate date) {
         if (date != null && (date.getYear() < 1000 || date.getYear() > 9999)) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
     }
 
+    private record AttemptDateRange(LocalDateTime startAt, LocalDateTime endAt) {
+    }
+
     @Transactional(readOnly = true)
-    public QuizAttemptSummaryResponse getMyAttemptSummary(Long userId) {
+    public QuizAttemptSummaryResponse getMyAttemptSummary(
+            Long userId,
+            LocalDate startDate,
+            LocalDate endDate
+    ) {
+        AttemptDateRange range = resolveAttemptDateRange(startDate, endDate);
         long correctCount = 0;
         long incorrectCount = 0;
 
-        for (var count : quizAttemptRepository.countByCorrectForUser(userId)) {
+        var counts = quizAttemptRepository.countByCorrectForUser(
+                userId, range.startAt(), range.endAt()
+        );
+
+        for (var count : counts) {
             if (count.getCorrect()) {
                 correctCount = count.getAttemptCount();
             } else {
@@ -173,7 +214,6 @@ public class LearningQuizService {
         }
 
         long totalCount = correctCount + incorrectCount;
-
         double accuracyRate = totalCount == 0
                 ? 0.0
                 : Math.round(correctCount * 1000.0 / totalCount) / 10.0;
@@ -200,7 +240,7 @@ public class LearningQuizService {
                             attempt.getQuestionId(),
                             attempt.getSelectedOptionId(),
                             attempt.isCorrect(),
-                            attempt.getSubmittedAt(),
+                            attempt.submittedAtInSeoul(),
                             attempt.getId(),
                             question.text(),
                             question.options(),

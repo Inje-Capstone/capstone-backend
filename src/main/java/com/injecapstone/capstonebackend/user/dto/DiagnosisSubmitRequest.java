@@ -17,6 +17,8 @@ public record DiagnosisSubmitRequest(
 
 ) {
 
+    public static final int UNKNOWN_OPTION_ID = 5;
+
     public record Answer(
 
             @NotNull
@@ -24,10 +26,9 @@ public record DiagnosisSubmitRequest(
             @Max(20)
             Integer questionId,
 
-            // AI 문제은행은 보기 4개, 임시 문항은 3개
             @NotNull
             @Min(1)
-            @Max(4)
+            @Max(UNKNOWN_OPTION_ID)
             Integer optionId
 
     ) {
