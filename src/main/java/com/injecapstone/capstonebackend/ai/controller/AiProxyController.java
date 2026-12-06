@@ -31,6 +31,7 @@ public class AiProxyController {
                     /api/ai 뒤의 경로를 AI 엔진으로 그대로 넘깁니다.
                     예: GET /api/ai/api/games → AI GET /api/games
                     허용 경로: /api/games/**, /api/glossary/**, /api/rules/**, /api/cheer-songs
+                    팀 분석은 GET /api/ai/api/teams/{team}/analysis로 조회합니다.
                     요청 본문은 64KB까지입니다. 로그인(Bearer JWT)이 필요합니다 — 없으면 401.
                     AI 서버에 연결할 수 없으면 503(AI_SERVICE_UNAVAILABLE)을 반환합니다.
                     """
@@ -42,7 +43,8 @@ public class AiProxyController {
     public ResponseEntity<byte[]> proxy(HttpServletRequest request) throws IOException {
         String requestPath = request.getRequestURI()
                 .substring(request.getContextPath().length());
-        String path = AiProxyPaths.target(requestPath);
+        HttpMethod method = HttpMethod.valueOf(request.getMethod());
+        String path = AiProxyPaths.target(requestPath, method);
 
         if (path == null) {
             throw new BusinessException(ErrorCode.AI_ENDPOINT_NOT_FOUND);
@@ -65,7 +67,7 @@ public class AiProxyController {
         }
 
         return aiClient.forward(
-                HttpMethod.valueOf(request.getMethod()),
+                method,
                 query == null ? path : path + "?" + query,
                 contentType,
                 readBody(request)

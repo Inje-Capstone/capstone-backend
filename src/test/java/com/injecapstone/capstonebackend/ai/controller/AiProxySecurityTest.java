@@ -6,7 +6,10 @@ import com.injecapstone.capstonebackend.auth.social.handler.OAuth2Authentication
 import com.injecapstone.capstonebackend.global.config.CorsConfig;
 import com.injecapstone.capstonebackend.global.config.SecurityConfig;
 import com.injecapstone.capstonebackend.global.jwt.JwtTokenProvider;
+import com.injecapstone.capstonebackend.user.repository.UserRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -47,6 +50,9 @@ class AiProxySecurityTest {
     private JwtTokenProvider jwtTokenProvider;
 
     @MockitoBean
+    private UserRepository userRepository;
+
+    @MockitoBean
     private OAuth2AuthenticationSuccessHandler successHandler;
 
     @MockitoBean
@@ -61,20 +67,40 @@ class AiProxySecurityTest {
         mvc.perform(get("/api/ai/api/games").header("Authorization", "Bearer bad"))
                 .andExpect(status().isUnauthorized());
 
+        mvc.perform(get("/api/ai/api/teams/LG/analysis"))
+                .andExpect(status().isUnauthorized());
+
         verifyNoInteractions(aiClient);
     }
 
     @Test
-    void 로그인한_사용자는_AI로_중계된다() throws Exception {
+    void 토큰이_유효해도_탈퇴한_사용자는_401이고_AI를_부르지_않는다() throws Exception {
+        when(jwtTokenProvider.validateToken("withdrawn")).thenReturn(true);
+        when(jwtTokenProvider.getUserId("withdrawn")).thenReturn(8L);
+        when(userRepository.existsById(8L)).thenReturn(false);
+
+        mvc.perform(get("/api/ai/api/games").header("Authorization", "Bearer withdrawn"))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(aiClient);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "/api/ai/api/games, /api/games",
+            "/api/ai/api/teams/LG/analysis, /api/teams/LG/analysis"
+    })
+    void 로그인한_사용자는_AI로_중계된다(String proxyPath, String aiPath) throws Exception {
         when(jwtTokenProvider.validateToken("good")).thenReturn(true);
         when(jwtTokenProvider.getUserId("good")).thenReturn(7L);
+        when(userRepository.existsById(7L)).thenReturn(true);
         when(jwtTokenProvider.getRole("good")).thenReturn("USER");
-        when(aiClient.forward(eq(HttpMethod.GET), eq("/api/games"), any(), any()))
+        when(aiClient.forward(eq(HttpMethod.GET), eq(aiPath), any(), any()))
                 .thenReturn(ResponseEntity.ok()
                         .contentType(MediaType.APPLICATION_JSON)
                         .body("[]".getBytes(StandardCharsets.UTF_8)));
 
-        mvc.perform(get("/api/ai/api/games").header("Authorization", "Bearer good"))
+        mvc.perform(get(proxyPath).header("Authorization", "Bearer good"))
                 .andExpect(status().isOk());
     }
 }
