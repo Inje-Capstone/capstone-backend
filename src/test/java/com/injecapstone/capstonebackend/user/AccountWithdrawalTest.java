@@ -7,6 +7,7 @@ import com.injecapstone.capstonebackend.auth.social.domain.SocialProvider;
 import com.injecapstone.capstonebackend.global.jwt.JwtTokenProvider;
 import com.injecapstone.capstonebackend.point.domain.PointTransaction;
 import com.injecapstone.capstonebackend.quiz.domain.QuizAttempt;
+import com.injecapstone.capstonebackend.quiz.domain.ViewedTerm;
 import com.injecapstone.capstonebackend.shop.domain.OwnedShopItem;
 import com.injecapstone.capstonebackend.shop.domain.ShopCatalog;
 import com.injecapstone.capstonebackend.user.domain.User;
@@ -21,6 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -69,7 +71,7 @@ class AccountWithdrawalTest {
 
         assertThat(users.existsById(withdrawing.getId())).isFalse();
         for (String table : List.of("social_accounts", "oauth_login_codes", "password_reset_tokens",
-                "quiz_attempts", "point_transactions", "shop_owned_items")) {
+                "quiz_attempts", "viewed_terms", "point_transactions", "shop_owned_items")) {
             assertThat(countForUser(table, withdrawing.getId())).as(table).isZero();
             assertThat(countForUser(table, remaining.getId())).as(table).isEqualTo(1);
         }
@@ -89,6 +91,9 @@ class AccountWithdrawalTest {
             entityManager.persist(OAuthLoginCode.create(key, owner, false, LocalDateTime.now().plusMinutes(5)));
             entityManager.persist(new PasswordResetToken(user.getId(), key, now, now.plusSeconds(300)));
             entityManager.persist(QuizAttempt.create(owner, 1, 1, true));
+            entityManager.persist(
+                    ViewedTerm.create(owner, "balk", "G1", LocalDate.now(QuizAttempt.DISPLAY_ZONE))
+            );
             entityManager.persist(new PointTransaction(owner, 1, "video-click:test", now));
             entityManager.persist(new OwnedShopItem(owner, ShopCatalog.items().getFirst()));
         });

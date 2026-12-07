@@ -2,9 +2,9 @@ package com.injecapstone.capstonebackend.user.service;
 
 import com.injecapstone.capstonebackend.global.error.BusinessException;
 import com.injecapstone.capstonebackend.global.error.ErrorCode;
+import com.injecapstone.capstonebackend.ticket.service.TicketImageCleanup;
 import com.injecapstone.capstonebackend.user.domain.User;
 import com.injecapstone.capstonebackend.user.repository.UserRepository;
-import com.injecapstone.capstonebackend.ticket.service.TicketImageCleanup;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -27,6 +27,7 @@ public class AccountWithdrawalService {
         delete("delete from SocialAccount e where e.user.id = :userId", userId);
         delete("delete from PasswordResetToken e where e.userId = :userId", userId);
         delete("delete from QuizAttempt e where e.user.id = :userId", userId);
+        delete("delete from ViewedTerm e where e.user.id = :userId", userId);
         delete("delete from PointTransaction e where e.user.id = :userId", userId);
         delete("delete from OwnedShopItem e where e.user.id = :userId", userId);
         ticketImageCleanup.removeAccountSubmissions(userId);
