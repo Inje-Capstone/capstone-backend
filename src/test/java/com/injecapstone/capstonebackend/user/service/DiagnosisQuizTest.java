@@ -2,6 +2,7 @@ package com.injecapstone.capstonebackend.user.service;
 
 import com.injecapstone.capstonebackend.ai.client.AiClient;
 import com.injecapstone.capstonebackend.ai.dto.AiDiagnosisQuestion;
+import com.injecapstone.capstonebackend.ai.dto.AiDiagnosisRequest;
 import com.injecapstone.capstonebackend.ai.dto.AiDiagnosisResult;
 import com.injecapstone.capstonebackend.ai.dto.AiOption;
 import com.injecapstone.capstonebackend.global.error.BusinessException;
@@ -48,11 +49,12 @@ class DiagnosisQuizTest {
         private final DiagnosisQuiz quiz = new DiagnosisQuiz(AiClient.disabled());
 
         @Test
-        void 임시_3문항과_보기_3개() {
+        void 임시_3문항에_모르겠다를_다섯번째로_추가한다() {
             List<DiagnosisQuestionResponse> questions = quiz.getQuestions();
 
             assertThat(questions).hasSize(3);
-            assertThat(questions.get(0).options()).hasSize(3);
+            assertThat(questions.get(0).options()).hasSize(5)
+                    .last().isEqualTo(new DiagnosisQuestionResponse.Option(5, "모르겠다"));
         }
 
         @Test
@@ -64,10 +66,18 @@ class DiagnosisQuizTest {
         }
 
         @Test
+        void 모르겠다는_미응답이_아니며_정답_점수를_받지_않는다() {
+            DiagnosisResultResponse result = quiz.grade(request(1, 5, 2, 3, 3, 1));
+
+            assertThat(result.correctCount()).isEqualTo(2);
+            assertThat(result.totalCount()).isEqualTo(3);
+        }
+
+        @Test
         void 빠진_문항_중복_범위_밖_보기는_거부() {
             assertError(() -> quiz.grade(request(1, 2, 2, 3)), ErrorCode.INVALID_INPUT);
             assertError(() -> quiz.grade(request(1, 2, 1, 3, 3, 1)), ErrorCode.INVALID_INPUT);
-            assertError(() -> quiz.grade(request(1, 4, 2, 3, 3, 1)), ErrorCode.INVALID_INPUT);
+            assertError(() -> quiz.grade(request(1, 6, 2, 3, 3, 1)), ErrorCode.INVALID_INPUT);
         }
     }
 
@@ -102,7 +112,7 @@ class DiagnosisQuizTest {
             assertThat(questions).hasSize(1);
             assertThat(questions.get(0).question()).isEqualTo("볼 4개면?");
             assertThat(questions.get(0).options()).extracting("optionId")
-                    .containsExactly(1, 2, 3, 4);
+                    .containsExactly(1, 2, 3, 4, 5);
         }
 
         @Test
@@ -114,6 +124,17 @@ class DiagnosisQuizTest {
             assertThat(graded.learningLevel()).isEqualTo(LearningLevel.BEGINNER);
             assertThat(graded.correctCount()).isEqualTo(2);
             assertThat(graded.totalCount()).isEqualTo(3);
+        }
+
+        @Test
+        void AI에_모르겠다를_5번으로_전달한다() {
+            var expected = List.of(new AiDiagnosisRequest.Answer(1, 5));
+            when(ai.gradeDiagnosis(expected)).thenReturn(new AiDiagnosisResult(
+                    0, 1, "INTRODUCTORY", List.of(new AiDiagnosisResult.QuestionResult(1, 5, false))
+            ));
+
+            assertThat(quiz.grade(request(1, 5)).correctCount()).isZero();
+            verify(ai).gradeDiagnosis(expected);
         }
 
         @Test

@@ -44,6 +44,17 @@ class AiProxyControllerTest {
     }
 
     @Test
+    void 팀_분석_GET을_AI_서버에_중계한다() throws Exception {
+        byte[] body = "{\"team\":\"LG\"}".getBytes(StandardCharsets.UTF_8);
+        when(ai.forward(eq(HttpMethod.GET), eq("/api/teams/LG/analysis"), any(), any()))
+                .thenReturn(ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(body));
+
+        mvc.perform(get("/api/ai/api/teams/LG/analysis"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.team").value("LG"));
+    }
+
+    @Test
     void 챗봇_본문을_넘긴다() throws Exception {
         byte[] body = "{\"question\":\"보크?\"}".getBytes(StandardCharsets.UTF_8);
         when(ai.forward(any(), any(), any(), any()))
@@ -60,6 +71,8 @@ class AiProxyControllerTest {
 
     @Test
     void 막힌_경로와_큰_본문은_AI를_부르지_않는다() throws Exception {
+        mvc.perform(post("/api/ai/api/teams/LG/analysis"))
+                .andExpect(status().isNotFound());
         mvc.perform(get("/api/ai/api/backend/quiz/questions/1001"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("AI_ENDPOINT_NOT_FOUND"));

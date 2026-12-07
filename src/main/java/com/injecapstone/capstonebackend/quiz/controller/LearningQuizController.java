@@ -2,13 +2,13 @@ package com.injecapstone.capstonebackend.quiz.controller;
 
 import com.injecapstone.capstonebackend.quiz.dto.QuizAnswerRequest;
 import com.injecapstone.capstonebackend.quiz.dto.QuizAnswerResponse;
+import com.injecapstone.capstonebackend.quiz.dto.QuizAttemptDetailResponse;
 import com.injecapstone.capstonebackend.quiz.dto.QuizAttemptResponse;
 import com.injecapstone.capstonebackend.quiz.dto.QuizAttemptSummaryResponse;
 import com.injecapstone.capstonebackend.quiz.dto.QuizQuestionResponse;
 import com.injecapstone.capstonebackend.quiz.dto.ViewedRulesRequest;
 import com.injecapstone.capstonebackend.quiz.dto.ViewedRulesResponse;
 import com.injecapstone.capstonebackend.quiz.service.LearningQuizService;
-import com.injecapstone.capstonebackend.quiz.dto.QuizAttemptDetailResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
@@ -38,23 +38,32 @@ public class LearningQuizController {
     @Operation(
             summary = "학습용 퀴즈 문제 조회",
             description = """
-                    오늘 본 용어(시청 기록)로만 최대 5문제를 냅니다. 정답은 반환하지 않습니다.
-                    오늘 본 용어가 없으면 빈 목록입니다. 같은 날 같은 사용자는 같은 문제입니다.
+                    한국 시간 기준 오늘 또는 선택 기간의 문항을 조회합니다.
+                    시작일과 종료일을 포함해 최대 7일을 조회할 수 있습니다.
+                    viewedOnly=true면 날짜별로 시청 기록에 저장된 용어에서만 최대 5문항을 냅니다.
+                    시청 기록 기반 조회에서 본 용어가 없으면 빈 목록을 반환합니다.
+                    응답에는 정답을 포함하지 않습니다.
                     """
     )
     @GetMapping("/questions")
     public ResponseEntity<List<QuizQuestionResponse>> getQuestions(
-            @AuthenticationPrincipal Long userId
+            @AuthenticationPrincipal Long userId,
+            @RequestParam(name = "startDate", required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(name = "endDate", required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(name = "viewedOnly", defaultValue = "false") boolean viewedOnly
     ) {
-        return ResponseEntity.ok(learningQuizService.getQuestions(userId));
+        return ResponseEntity.ok(
+                learningQuizService.getQuestions(userId, startDate, endDate, viewedOnly)
+        );
     }
 
     @Operation(
             summary = "시청 기록 저장 (오늘 본 룰)",
             description = """
-                    경기 영상을 t초까지 봤다고 알립니다. AI가 그 구간에서 설명 카드로 보여 준 용어를
-                    오늘 본 용어에 더하고, 오늘 본 용어 전체를 돌려줍니다.
-                    학습 퀴즈는 오늘 본 용어로만 나옵니다 — 시청 종료·화면 이탈 때 호출하세요.
+                    영상 시청 종료 또는 화면 이탈 시 경기 ID와 영상 재생 위치를 초 단위로 전달합니다.
+                    해당 시점까지 나온 설명 카드의 용어를 오늘 본 용어에 추가하고 전체 목록을 반환합니다.
                     """
     )
     @PostMapping("/viewed-rules")
@@ -94,7 +103,7 @@ public class LearningQuizController {
                     조건에 맞는 본인의 풀이 기록을 최신순으로 10건 조회합니다.
                     correct로 정답 또는 오답을 선택할 수 있습니다.
                     startDate와 endDate는 yyyy-MM-dd 형식이며 각각 생략할 수 있습니다.
-                    시작일과 종료일 모두 포함하며, 저장된 submittedAt 날짜를 기준으로 조회합니다.
+                    한국 시간 기준 시작일과 종료일을 포함해 submittedAt으로 조회합니다.
                     조건을 생략하면 전체 기간의 최근 기록을 반환합니다.
                     """
     )
@@ -117,7 +126,7 @@ public class LearningQuizController {
             description = """
                     지정한 기간의 풀이 수, 정답 수, 오답 수, 정답률(%)을 반환합니다.
                     startDate와 endDate는 yyyy-MM-dd 형식이며 각각 생략할 수 있습니다.
-                    저장된 submittedAt 기준으로 시작일과 종료일을 모두 포함합니다.
+                    한국 시간 기준 시작일과 종료일을 포함해 submittedAt으로 조회합니다.
                     둘 다 생략하면 전체 기간의 통계를 반환합니다.
                     """
     )
@@ -137,10 +146,10 @@ public class LearningQuizController {
     @Operation(
             summary = "내 퀴즈 풀이 기록 상세 조회",
             description = """
-                본인의 풀이 기록과 문제 내용, 선택지, 정답 및 해설을 조회합니다.
-                문제와 해설은 현재 등록된 내용을 기준으로 반환합니다.
-                존재하지 않거나 다른 사용자의 기록이면 404를 반환합니다.
-                """
+                    본인의 풀이 기록과 문제 내용, 선택지, 정답 및 해설을 조회합니다.
+                    문제와 해설은 현재 등록된 내용을 기준으로 반환합니다.
+                    존재하지 않거나 다른 사용자의 기록이면 404를 반환합니다.
+                    """
     )
     @GetMapping("/attempts/{attemptId}")
     public ResponseEntity<QuizAttemptDetailResponse> getMyAttempt(

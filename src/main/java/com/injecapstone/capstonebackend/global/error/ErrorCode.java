@@ -24,6 +24,16 @@ public enum ErrorCode {
             "이메일 또는 비밀번호가 올바르지 않습니다."
     ),
 
+    INCORRECT_CURRENT_PASSWORD(
+            HttpStatus.BAD_REQUEST,
+            "현재 비밀번호가 올바르지 않아요."
+    ),
+
+    PASSWORD_CHANGE_UNAVAILABLE(
+            HttpStatus.BAD_REQUEST,
+            "소셜 로그인 계정은 가입한 소셜 서비스에서 비밀번호를 변경해주세요."
+    ),
+
     INVALID_OAUTH_LOGIN_CODE(
             HttpStatus.BAD_REQUEST,
             "유효하지 않거나 만료된 로그인 코드입니다."
@@ -51,6 +61,46 @@ public enum ErrorCode {
     INVALID_INPUT(
             HttpStatus.BAD_REQUEST,
             "입력값이 올바르지 않습니다."
+    ),
+
+    SHOP_ITEM_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "상점에 없는 아이템이에요."
+    ),
+
+    SHOP_ITEM_NOT_OWNED(
+            HttpStatus.CONFLICT,
+            "보유한 아이템만 착용할 수 있어요."
+    ),
+
+    INSUFFICIENT_POINTS(
+            HttpStatus.CONFLICT,
+            "포인트가 부족해요."
+    ),
+
+    TICKET_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "티켓 제출 내역을 찾을 수 없어요."
+    ),
+
+    TICKET_IMAGE_INVALID(
+            HttpStatus.BAD_REQUEST,
+            "JPG 또는 PNG 티켓 사진을 올려주세요."
+    ),
+
+    TICKET_IMAGE_TOO_LARGE(
+            HttpStatus.CONTENT_TOO_LARGE,
+            "5MB 이하의 티켓 사진을 올려주세요."
+    ),
+
+    TICKET_IMAGE_RESOLUTION_TOO_LARGE(
+            HttpStatus.CONTENT_TOO_LARGE,
+            "사진 해상도를 2,400만 화소 이하로 줄여주세요."
+    ),
+
+    TICKET_STORAGE_UNAVAILABLE(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "티켓 사진 저장소를 사용할 수 없어요."
     ),
 
     AI_ENDPOINT_NOT_FOUND(

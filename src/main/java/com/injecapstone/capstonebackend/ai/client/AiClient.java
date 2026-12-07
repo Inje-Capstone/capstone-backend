@@ -1,8 +1,10 @@
 package com.injecapstone.capstonebackend.ai.client;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.injecapstone.capstonebackend.ai.dto.AiDiagnosisQuestion;
 import com.injecapstone.capstonebackend.ai.dto.AiDiagnosisRequest;
 import com.injecapstone.capstonebackend.ai.dto.AiDiagnosisResult;
+import com.injecapstone.capstonebackend.ai.dto.AiGameSummary;
 import com.injecapstone.capstonebackend.ai.dto.AiQuizQuestion;
 import com.injecapstone.capstonebackend.ai.dto.AiQuizQuestionDetail;
 import com.injecapstone.capstonebackend.ai.dto.AiTodayRules;
@@ -20,6 +22,7 @@ import org.springframework.web.client.RestClientException;
 
 import java.net.URI;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -36,6 +39,7 @@ public class AiClient {
     private static final String DIAGNOSIS = "/api/backend/onboarding/diagnosis";
     private static final String QUIZ_QUESTIONS = "/api/backend/quiz/questions";
     private static final String TODAY_RULES = "/api/games/{gameId}/today-rules";
+    private static final int MAX_QUIZ_TERM_IDS = 200;
 
     private final String baseUrl;
     private final RestClient api;
@@ -80,18 +84,35 @@ public class AiClient {
         return result;
     }
 
-    // 오늘 본 용어(termIds) 문항만 — 맞는 문항이 없으면 빈 목록
+    public List<AiQuizQuestion> quizQuestions(int count, String seed) {
+        return requireNonEmpty(fetchQuizQuestions(count, seed, List.of()));
+    }
+
     public List<AiQuizQuestion> quizQuestions(int count, String seed, List<String> termIds) {
+        if (termIds.isEmpty()) {
+            return List.of();
+        }
+        return fetchQuizQuestions(count, seed, termIds);
+    }
+
+    private List<AiQuizQuestion> fetchQuizQuestions(int count, String seed, List<String> termIds) {
         List<AiQuizQuestion> questions = call(() -> api.get()
-                .uri(builder -> builder.path(QUIZ_QUESTIONS)
-                        .queryParam("count", count)
-                        .queryParam("seed", seed)
-                        .queryParam("term_id", termIds.toArray())
-                        .build())
+                .uri(builder -> {
+                    builder.path(QUIZ_QUESTIONS)
+                            .queryParam("count", count)
+                            .queryParam("seed", seed);
+
+                    if (!termIds.isEmpty()) {
+                        builder.queryParam("term_id", termIds.stream().limit(MAX_QUIZ_TERM_IDS).toArray());
+                    }
+
+                    return builder.build();
+                })
                 .retrieve()
                 .body(new ParameterizedTypeReference<List<AiQuizQuestion>>() {
                 })
         );
+
         if (questions == null) {
             throw unavailable("퀴즈 문항 응답이 비어 있음");
         }
@@ -119,6 +140,45 @@ public class AiClient {
                     return Optional.of(rules);
                 })
         );
+    }
+
+    public boolean hasGameVideo(String gameId) {
+        List<AiGameSummary> games = call(() -> api.get()
+                .uri("/api/games")
+                .retrieve()
+                .body(new ParameterizedTypeReference<List<AiGameSummary>>() {
+                })
+        );
+
+        if (games == null) {
+            throw unavailable("경기 목록 응답이 비어 있음");
+        }
+
+        return games.stream().anyMatch(game ->
+                game != null && gameId.equals(game.id()) && game.hasVideo()
+        );
+    }
+
+    public List<Integer> watchedInnings(String gameId, List<WatchRange> ranges) {
+        var result = call(() -> api.post()
+                .uri("/api/games/{gameId}/innings-watched", gameId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("ranges", ranges))
+                .retrieve()
+                .body(WatchedInningsResponse.class));
+
+        if (result == null || result.innings() == null
+                || result.innings().stream().anyMatch(inning -> inning == null || inning < 1)) {
+            throw unavailable("이닝 시청 분석 응답에 유효한 이닝 목록이 없음");
+        }
+        return result.innings();
+    }
+
+    public record WatchRange(int start, int end) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record WatchedInningsResponse(List<Integer> innings) {
     }
 
     // 없는 문항이면 빈 값 — 호출하는 쪽이 임시 문항(예전 풀이 기록)으로 넘어갈 수 있게

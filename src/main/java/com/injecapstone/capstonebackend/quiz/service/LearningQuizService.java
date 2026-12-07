@@ -10,6 +10,7 @@ import com.injecapstone.capstonebackend.global.error.ErrorCode;
 import com.injecapstone.capstonebackend.quiz.domain.QuizAttempt;
 import com.injecapstone.capstonebackend.quiz.domain.ViewedTerm;
 import com.injecapstone.capstonebackend.quiz.dto.QuizAnswerResponse;
+import com.injecapstone.capstonebackend.quiz.dto.QuizAttemptDetailResponse;
 import com.injecapstone.capstonebackend.quiz.dto.QuizAttemptResponse;
 import com.injecapstone.capstonebackend.quiz.dto.QuizAttemptSummaryResponse;
 import com.injecapstone.capstonebackend.quiz.dto.QuizQuestionResponse;
@@ -18,21 +19,21 @@ import com.injecapstone.capstonebackend.quiz.dto.ViewedRulesRequest;
 import com.injecapstone.capstonebackend.quiz.dto.ViewedRulesResponse;
 import com.injecapstone.capstonebackend.quiz.repository.QuizAttemptRepository;
 import com.injecapstone.capstonebackend.quiz.repository.ViewedTermRepository;
-import com.injecapstone.capstonebackend.quiz.dto.QuizAttemptDetailResponse;
 import com.injecapstone.capstonebackend.user.domain.LearningLevel;
 import com.injecapstone.capstonebackend.user.domain.User;
 import com.injecapstone.capstonebackend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,19 +45,17 @@ import java.util.regex.Pattern;
 public class LearningQuizService {
 
     private static final int ATTEMPT_COUNT = 10;
-
-    // AI 문제은행에서 하루에 내는 문항 수
     private static final int DAILY_QUESTION_COUNT = 5;
+    private static final int MAX_QUESTION_RANGE_DAYS = 7;
 
-    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
-
-    // AI 용어 키 모양 (snake_case) — DB 컬럼 길이 64
-    private static final Pattern TERM_ID = Pattern.compile("^[a-z0-9_]{1,64}$");
+    private static final ZoneId SEOUL = QuizAttempt.DISPLAY_ZONE;
+    private static final Pattern TERM_ID = Pattern.compile("[a-z0-9_]{1,64}");
 
     private final UserRepository userRepository;
     private final QuizAttemptRepository quizAttemptRepository;
     private final AiClient aiClient;
     private final ViewedTermRepository viewedTermRepository;
+    private final TransactionTemplate transactions;
 
     private static final List<QuizQuestionResponse> QUESTIONS = List.of(
             new QuizQuestionResponse(
@@ -70,8 +69,7 @@ public class LearningQuizService {
             )
     );
 
-    private static final Map<Integer, Integer> CORRECT_OPTION_IDS =
-            Map.of(1, 1);
+    private static final Map<Integer, Integer> CORRECT_OPTION_IDS = Map.of(1, 1);
 
     private static final Map<Integer, String> EXPLANATIONS = Map.of(
             1,
@@ -79,69 +77,79 @@ public class LearningQuizService {
                     + "다음 베이스로 뛰어가 안전하게 도달하는 플레이를 말해요."
     );
 
-    // '오늘 본 룰 퀴즈': 그날 시청 기록의 용어로만 AI 고정 문제은행(1001번부터)에서 낸다.
-    // 본 용어가 없으면 빈 목록(퀴즈 없음). AI 주소가 없는 로컬 개발 환경은 임시 문항 그대로.
     public List<QuizQuestionResponse> getQuestions(Long userId) {
-        if (!aiClient.enabled()) {
-            return QUESTIONS;
-        }
-
-        LocalDate today = LocalDate.now(SEOUL);
-        List<String> termIds = viewedTermRepository.findTermIds(userId, today);
-
-        if (termIds.isEmpty()) {
-            return List.of();
-        }
-
-        String seed = userId + "-" + today;
-
-        return aiClient.quizQuestions(DAILY_QUESTION_COUNT, seed, termIds).stream()
-                .map(LearningQuizService::toResponse)
-                .toList();
+        return getQuestions(userId, null, null);
     }
 
-    // 시청 기록: 이 경기를 t초까지 봤다 → AI가 그 구간 카드로 보여 준 용어를 오늘 본 용어에 더한다.
-    // AI 호출(HTTP)이 있어 메서드 트랜잭션을 두지 않는다 — 용어마다 save()의 트랜잭션.
+    public List<QuizQuestionResponse> getQuestions(Long userId, LocalDate startDate, LocalDate endDate) {
+        return getQuestions(userId, startDate, endDate, false);
+    }
+
+    public List<QuizQuestionResponse> getQuestions(
+            Long userId,
+            LocalDate startDate,
+            LocalDate endDate,
+            boolean viewedOnly
+    ) {
+        LocalDate today = LocalDate.now(SEOUL);
+        LocalDate first = startDate == null ? (endDate == null ? today : endDate) : startDate;
+        LocalDate last = endDate == null ? first : endDate;
+        validateDate(first);
+        validateDate(last);
+
+        if (first.isAfter(last) || last.isAfter(today) || !last.isBefore(first.plusDays(MAX_QUESTION_RANGE_DAYS))) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+
+        if (!aiClient.enabled()) {
+            return viewedOnly ? List.of() : QUESTIONS;
+        }
+
+        Map<Integer, QuizQuestionResponse> questions = new LinkedHashMap<>();
+        for (LocalDate date = first; !date.isAfter(last); date = date.plusDays(1)) {
+            String seed = userId + "-" + date;
+            List<AiQuizQuestion> dailyQuestions = viewedOnly
+                    ? aiClient.quizQuestions(DAILY_QUESTION_COUNT, seed, viewedTermRepository.findTermIds(userId, date))
+                    : aiClient.quizQuestions(DAILY_QUESTION_COUNT, seed);
+
+            for (AiQuizQuestion question : dailyQuestions) {
+                questions.putIfAbsent(question.questionId(), toResponse(question));
+            }
+        }
+        return List.copyOf(questions.values());
+    }
+
     public ViewedRulesResponse recordViewed(Long userId, ViewedRulesRequest request) {
         if (!aiClient.enabled()) {
             throw new BusinessException(ErrorCode.AI_SERVICE_UNAVAILABLE);
         }
 
+        LocalDate today = LocalDate.now(SEOUL);
         User user = userRepository.findById(userId)
-                .orElseThrow(() ->
-                        new BusinessException(ErrorCode.USER_NOT_FOUND)
-                );
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
-        // 카드 선택은 학습 수준에 따라 달라진다 — 진단 전이면 입문
         String level = user.getLearningLevel() == null
                 ? LearningLevel.INTRODUCTORY.name()
                 : user.getLearningLevel().name();
 
         AiTodayRules rules = aiClient.todayRules(request.gameId(), request.t(), level)
-                .orElseThrow(() ->
-                        new BusinessException(ErrorCode.INVALID_INPUT)
-                );
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT));
 
-        LocalDate today = LocalDate.now(SEOUL);
-        Set<String> seen = new HashSet<>(viewedTermRepository.findTermIds(userId, today));
+        // AI 응답을 받은 뒤 사용자 행을 잠그고 새 용어를 한 트랜잭션에서 저장한다.
+        return transactions.execute(status -> {
+            User lockedUser = userRepository.findByIdForUpdate(userId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
-        for (String termId : rules.termIds()) {
-            if (termId == null || !TERM_ID.matcher(termId).matches() || !seen.add(termId)) {
-                continue;
+            Set<String> seen = new LinkedHashSet<>(viewedTermRepository.findTermIds(userId, today));
+            for (String termId : rules.termIds()) {
+                if (termId != null && TERM_ID.matcher(termId).matches() && seen.add(termId)) {
+                    viewedTermRepository.save(ViewedTerm.create(lockedUser, termId, request.gameId(), today));
+                }
             }
-            try {
-                viewedTermRepository.save(
-                        ViewedTerm.create(user, termId, request.gameId(), today)
-                );
-            } catch (DataIntegrityViolationException exception) {
-                // 같은 요청이 동시에 들어와 이미 저장된 용어 — 건너뛴다
-            }
-        }
-
-        return new ViewedRulesResponse(today, viewedTermRepository.findTermIds(userId, today));
+            return new ViewedRulesResponse(today, List.copyOf(seen));
+        });
     }
 
-    // 오늘 본 용어 (시청 종료 팝업·퀴즈 안내용)
     public ViewedRulesResponse getViewedRules(Long userId) {
         LocalDate today = LocalDate.now(SEOUL);
         return new ViewedRulesResponse(today, viewedTermRepository.findTermIds(userId, today));
@@ -220,10 +228,16 @@ public class LearningQuizService {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
 
-        // submitted_at의 datetime(6) 정밀도에 맞춰 종료일 전체를 포함한다.
+        // QuizAttempt는 JVM 기본 시간대로 저장하지만 기간 선택은 한국 날짜를 사용한다.
+        ZoneId submissionZone = ZoneId.systemDefault();
         return new AttemptDateRange(
-                startDate == null ? null : startDate.atStartOfDay(),
-                endDate == null ? null : endDate.atTime(LocalTime.of(23, 59, 59, 999_999_000))
+                startDate == null ? null : LocalDateTime.ofInstant(
+                        startDate.atStartOfDay(SEOUL).toInstant(), submissionZone
+                ),
+                endDate == null ? null : LocalDateTime.ofInstant(
+                        endDate.atTime(LocalTime.of(23, 59, 59, 999_999_000)).atZone(SEOUL).toInstant(),
+                        submissionZone
+                )
         );
     }
 
@@ -285,7 +299,7 @@ public class LearningQuizService {
                             attempt.getQuestionId(),
                             attempt.getSelectedOptionId(),
                             attempt.isCorrect(),
-                            attempt.getSubmittedAt(),
+                            attempt.submittedAtInSeoul(),
                             attempt.getId(),
                             question.text(),
                             question.options(),
@@ -346,7 +360,6 @@ public class LearningQuizService {
                 .toList();
     }
 
-    // 채점에 필요한 문항 정보 (정답 포함 — 서버 안에서만 쓴다)
     private record GradedQuestion(
             String text,
             List<Option> options,

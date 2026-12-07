@@ -7,12 +7,15 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 @Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "quiz_attempts")
 public class QuizAttempt {
+
+    public static final ZoneId DISPLAY_ZONE = ZoneId.of("Asia/Seoul");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -57,6 +60,11 @@ public class QuizAttempt {
             boolean correct
     ) {
         return new QuizAttempt(user, questionId, selectedOptionId, correct);
+    }
+
+    public LocalDateTime submittedAtInSeoul() {
+        return submittedAt == null ? null
+                : submittedAt.atZone(ZoneId.systemDefault()).withZoneSameInstant(DISPLAY_ZONE).toLocalDateTime();
     }
 
     @PrePersist
