@@ -9,6 +9,7 @@ import com.injecapstone.capstonebackend.point.dto.VideoInningRewardStatusRespons
 import com.injecapstone.capstonebackend.point.repository.PointTransactionRepository;
 import com.injecapstone.capstonebackend.user.domain.User;
 import com.injecapstone.capstonebackend.user.repository.UserRepository;
+import com.injecapstone.capstonebackend.point.dto.VideoClickRewardStatusResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -72,6 +73,14 @@ public class PointService {
     }
 
     @Transactional(readOnly = true)
+    public VideoClickRewardStatusResponse getVideoClickRewardStatus(Long userId, Instant now) {
+        LocalDate rewardDate = LocalDate.ofInstant(now, SEOUL);
+        boolean claimedToday = pointTransactionRepository.existsByUser_IdAndEventKey(
+                userId, videoClickEventKey(rewardDate)
+        );
+        return new VideoClickRewardStatusResponse(claimedToday, startOfSeoulDay(rewardDate.plusDays(1)));
+    }
+    @Transactional(readOnly = true)
     public VideoInningRewardStatusResponse getVideoInningRewardStatus(Long userId, Instant now) {
         LocalDate rewardDate = LocalDate.ofInstant(now, SEOUL);
         long earnedToday = countVideoInningAwards(userId, rewardDate);
@@ -105,7 +114,7 @@ public class PointService {
     @Transactional
     public boolean awardVideoClick(Long userId, Instant clickedAt) {
         LocalDate rewardDate = LocalDate.ofInstant(clickedAt, SEOUL);
-        String eventKey = VIDEO_CLICK_PREFIX + rewardDate;
+        String eventKey = videoClickEventKey(rewardDate);
 
         User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
@@ -118,6 +127,9 @@ public class PointService {
         return true;
     }
 
+    private static String videoClickEventKey(LocalDate rewardDate) {
+        return VIDEO_CLICK_PREFIX + rewardDate;
+    }
     @Transactional
     public boolean awardVideoInning(Long userId, String gameId, int inning, Instant awardedAt) {
         return awardVideoInnings(userId, gameId, List.of(inning), awardedAt) == 1;

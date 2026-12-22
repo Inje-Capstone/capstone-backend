@@ -6,6 +6,7 @@ import com.injecapstone.capstonebackend.point.dto.PointHistoryResponse;
 import com.injecapstone.capstonebackend.point.dto.VideoClickRequest;
 import com.injecapstone.capstonebackend.point.dto.VideoClickResponse;
 import com.injecapstone.capstonebackend.point.dto.VideoInningRewardStatusResponse;
+import com.injecapstone.capstonebackend.point.dto.VideoClickRewardStatusResponse;
 import com.injecapstone.capstonebackend.point.dto.WeeklyQuizRewardProgressResponse;
 import com.injecapstone.capstonebackend.point.service.PointService;
 import com.injecapstone.capstonebackend.point.service.VideoClickRewardService;
@@ -62,6 +63,15 @@ public class PointController {
             @RequestParam(name = "direction", required = false) PointHistoryDirection direction
     ) {
         return pointService.getHistory(userId, page, size, direction);
+    }
+
+    @Operation(
+            summary = "오늘 영상 클릭 보상 수령 여부 조회",
+            description = "한국 시간 기준 오늘 영상 클릭 보상을 받았는지와 다음 초기화 시각을 반환합니다."
+    )
+    @GetMapping("/video-click/status")
+    public VideoClickRewardStatusResponse getVideoClickRewardStatus(@AuthenticationPrincipal Long userId) {
+        return pointService.getVideoClickRewardStatus(userId, Instant.now());
     }
 
     @Operation(
