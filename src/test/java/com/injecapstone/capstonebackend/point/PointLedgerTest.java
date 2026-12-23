@@ -6,6 +6,7 @@ import com.injecapstone.capstonebackend.point.dto.PointHistoryDirection;
 import com.injecapstone.capstonebackend.point.dto.PointHistoryResponse;
 import com.injecapstone.capstonebackend.point.dto.PointHistoryResponse.Item;
 import com.injecapstone.capstonebackend.point.dto.PointHistoryResponse.Type;
+import com.injecapstone.capstonebackend.point.dto.VideoClickRewardStatusResponse;
 import com.injecapstone.capstonebackend.point.dto.VideoInningRewardStatusResponse;
 import com.injecapstone.capstonebackend.point.repository.PointTransactionRepository;
 import com.injecapstone.capstonebackend.point.service.PointService;
@@ -195,6 +196,25 @@ class PointLedgerTest {
         )).isZero();
 
         assertThat(points.getBalance(user.getId())).isEqualTo(9L);
+    }
+    @Test
+    void reportsOnlyTheUsersVideoClickRewardForTheCurrentSeoulDay() {
+        User first = createUser("video-status");
+        User other = createUser("video-status-other");
+        Instant midnight = Instant.parse("2026-11-24T15:00:00Z");
+        Instant beforeMidnight = midnight.minusSeconds(1);
+
+        assertThat(points.getVideoClickRewardStatus(first.getId(), beforeMidnight))
+                .isEqualTo(new VideoClickRewardStatusResponse(false, midnight));
+        assertThat(points.awardVideoClick(first.getId(), beforeMidnight)).isTrue();
+        assertThat(points.getVideoClickRewardStatus(first.getId(), beforeMidnight))
+                .isEqualTo(new VideoClickRewardStatusResponse(true, midnight));
+        assertThat(points.getVideoClickRewardStatus(other.getId(), beforeMidnight))
+                .isEqualTo(new VideoClickRewardStatusResponse(false, midnight));
+        assertThat(points.getVideoClickRewardStatus(first.getId(), midnight))
+                .isEqualTo(new VideoClickRewardStatusResponse(false, midnight.plusSeconds(86_400)));
+        assertThat(points.getBalance(first.getId())).isEqualTo(1L);
+        assertThat(points.getBalance(other.getId())).isZero();
     }
 
     @Test
