@@ -149,6 +149,7 @@ public class LearningQuizController {
                     본인의 풀이 기록과 문제 내용, 선택지, 정답 및 해설을 조회합니다.
                     문제와 해설은 현재 등록된 내용을 기준으로 반환합니다.
                     존재하지 않거나 다른 사용자의 기록이면 404를 반환합니다.
+                    풀이 기록에 해당하는 문제를 찾을 수 없으면 404(QUIZ_QUESTION_NOT_FOUND)를 반환합니다.
                     """
     )
     @GetMapping("/attempts/{attemptId}")

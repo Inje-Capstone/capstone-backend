@@ -248,6 +248,17 @@ class LearningQuizServiceTest {
     }
 
     @Test
+    void 풀이_기록의_문항이_없으면_404() {
+        QuizAttempt attempt = QuizAttempt.create(user, 1005, 1, true);
+        when(attemptRepository.findByIdAndUser_Id(5L, 7L)).thenReturn(Optional.of(attempt));
+        when(ai.quizQuestion(1005)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getMyAttempt(7L, 5L))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.QUIZ_QUESTION_NOT_FOUND);
+    }
+
+    @Test
     void AI를_끈_뒤_AI_문항_기록_상세는_503() {
         LearningQuizService local = new LearningQuizService(
                 userRepository, attemptRepository, AiClient.disabled(), viewedTermRepository, transactions
@@ -266,7 +277,7 @@ class LearningQuizServiceTest {
                 userRepository, attemptRepository, AiClient.disabled(), viewedTermRepository, transactions
         );
 
-        assertThat(local.getQuestions(7L)).extracting("questionId").containsExactly(1);
+        assertThat(local.getQuestions(7L)).extracting(QuizQuestionResponse::questionId).containsExactly(1);
         assertThat(local.grade(7L, 1, 1).correct()).isTrue();
     }
 }

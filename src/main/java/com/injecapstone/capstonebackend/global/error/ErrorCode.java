@@ -103,6 +103,11 @@ public enum ErrorCode {
             "티켓 사진 저장소를 사용할 수 없어요."
     ),
 
+    QUIZ_QUESTION_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "풀이 기록에 해당하는 퀴즈 문제를 찾을 수 없어요."
+    ),
+
     AI_ENDPOINT_NOT_FOUND(
             HttpStatus.NOT_FOUND,
             "지원하지 않는 AI 경로입니다."
