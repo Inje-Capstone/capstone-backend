@@ -336,12 +336,11 @@ public class LearningQuizService {
                 ));
     }
 
-    // AI 문항 기록인데 AI가 꺼져 있으면 503, 켜져 있는데 없으면 데이터 불일치
-    private RuntimeException missingQuestion() {
+    private BusinessException missingQuestion() {
         if (!aiClient.enabled()) {
             return new BusinessException(ErrorCode.AI_SERVICE_UNAVAILABLE);
         }
-        return new IllegalStateException("풀이 기록에 해당하는 퀴즈 문제를 찾을 수 없습니다.");
+        return new BusinessException(ErrorCode.QUIZ_QUESTION_NOT_FOUND);
     }
 
     private static QuizQuestionResponse toResponse(AiQuizQuestion question) {
