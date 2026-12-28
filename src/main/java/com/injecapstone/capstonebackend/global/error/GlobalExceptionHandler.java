@@ -7,6 +7,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -29,10 +30,11 @@ public class GlobalExceptionHandler {
                 .body(response);
     }
 
-    // 요청값 검증 또는 타입 변환 실패
+    // 요청값 검증, 타입 변환 실패 또는 필수 multipart 파트 누락
     @ExceptionHandler({
             MethodArgumentNotValidException.class,
-            MethodArgumentTypeMismatchException.class
+            MethodArgumentTypeMismatchException.class,
+            MissingServletRequestPartException.class
     })
     public ResponseEntity<ErrorResponse> handleValidationException() {
 
