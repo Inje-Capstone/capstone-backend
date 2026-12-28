@@ -133,6 +133,18 @@ class TicketSubmissionTest {
     }
 
     @Test
+    void rejectsMultipartRequestsWithoutTheImagePart() throws Exception {
+        User user = createUser("ticket-missing-image");
+
+        mvc.perform(multipart(URL).header("Authorization", "Bearer " + tokens.createAccessToken(user)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ErrorCode.INVALID_INPUT.name()))
+                .andExpect(jsonPath("$.message").value(ErrorCode.INVALID_INPUT.getMessage()));
+
+        verify(storage, never()).put(anyString(), anyString(), any(byte[].class));
+    }
+
+    @Test
     void rollsBackTheSubmissionWhenStorageFails() throws Exception {
         User user = createUser("ticket-storage-failure");
         doThrow(new BusinessException(ErrorCode.TICKET_STORAGE_UNAVAILABLE))
@@ -152,7 +164,7 @@ class TicketSubmissionTest {
         User user = createUser("ticket-withdrawal");
         upload(user, png()).andExpect(status().isOk());
 
-        var ticket = submissions.findByUser_IdOrderByIdDesc(user.getId(), PageRequest.of(0, 10))
+        var ticket = submissions.findByUser_IdOrderByIdDesc(user.getId(), PageRequest.of(0, 1))
                 .getContent().getFirst();
         String imageKey = ticket.getImageKey();
 
