@@ -2,6 +2,7 @@ package com.injecapstone.capstonebackend.ticket.service;
 
 import com.injecapstone.capstonebackend.global.error.BusinessException;
 import com.injecapstone.capstonebackend.global.error.ErrorCode;
+import com.injecapstone.capstonebackend.global.error.ErrorResponse;
 import com.injecapstone.capstonebackend.global.jwt.JwtTokenProvider;
 import com.injecapstone.capstonebackend.point.dto.PointHistoryResponse;
 import com.injecapstone.capstonebackend.point.service.PointService;
@@ -13,13 +14,18 @@ import com.injecapstone.capstonebackend.user.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.MultipartBodyBuilder;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.web.client.RestClient;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -42,7 +48,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = {
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "management.server.port=0",
+        "spring.servlet.multipart.max-file-size=1KB",
         "spring.datasource.url=jdbc:h2:mem:ticket-upload;DB_CLOSE_DELAY=-1",
         "spring.datasource.driver-class-name=org.h2.Driver",
         "spring.datasource.username=sa",
@@ -60,6 +68,7 @@ class TicketSubmissionTest {
 
     private static final String URL = "/api/users/me/tickets";
 
+    @LocalServerPort private int port;
     @Autowired private MockMvc mvc;
     @Autowired private UserRepository users;
     @Autowired private JwtTokenProvider tokens;
@@ -141,6 +150,28 @@ class TicketSubmissionTest {
                 .andExpect(jsonPath("$.code").value(ErrorCode.INVALID_INPUT.name()))
                 .andExpect(jsonPath("$.message").value(ErrorCode.INVALID_INPUT.getMessage()));
 
+        verify(storage, never()).put(anyString(), anyString(), any(byte[].class));
+    }
+
+    @Test
+    void returnsTheTicketErrorWhenTheServerRejectsAnOversizedImage() {
+        User user = createUser("ticket-oversized-image");
+        MultipartBodyBuilder body = new MultipartBodyBuilder();
+        body.part("image", new byte[1025], MediaType.IMAGE_PNG)
+                .filename("large.png");
+
+        ErrorResponse error = RestClient.create("http://127.0.0.1:" + port).post()
+                .uri(URL)
+                .headers(headers -> headers.setBearerAuth(tokens.createAccessToken(user)))
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(body.build())
+                .exchange((request, response) -> {
+                    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
+                    return response.bodyTo(ErrorResponse.class);
+                });
+
+        ErrorCode expected = ErrorCode.TICKET_IMAGE_TOO_LARGE;
+        assertThat(error).isEqualTo(new ErrorResponse(expected.name(), expected.getMessage()));
         verify(storage, never()).put(anyString(), anyString(), any(byte[].class));
     }
 
