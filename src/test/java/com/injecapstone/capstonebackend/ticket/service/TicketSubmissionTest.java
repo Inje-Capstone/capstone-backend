@@ -13,6 +13,9 @@ import com.injecapstone.capstonebackend.user.domain.User;
 import com.injecapstone.capstonebackend.user.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.injecapstone.capstonebackend.ticket.domain.TicketSubmission;
+import java.time.LocalDate;
+import java.util.stream.IntStream;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -124,6 +127,47 @@ class TicketSubmissionTest {
                 .andExpect(jsonPath("$").isEmpty());
         mvc.perform(get(URL + "/{id}", ticketId).header("Authorization", otherToken))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void readsTheOwnersTicketSubmissionsOnePageAtATime() throws Exception {
+        User owner = createUser("ticket-page-owner");
+        User other = createUser("ticket-page-other");
+        LocalDate weekStart = LocalDate.of(2026, 12, 28);
+        LocalDateTime submittedAt = weekStart.atStartOfDay();
+        var saved = submissions.saveAllAndFlush(IntStream.rangeClosed(1, 21)
+                .mapToObj(index -> new TicketSubmission(
+                        owner, weekStart, "tickets/paged-" + index, "image/png", "hash-" + index, submittedAt
+                ))
+                .toList());
+        submissions.saveAndFlush(new TicketSubmission(
+                other, weekStart, "tickets/paged-other", "image/png", "hash-other", submittedAt
+        ));
+        String token = "Bearer " + tokens.createAccessToken(owner);
+
+        mvc.perform(get(URL).header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(20))
+                .andExpect(jsonPath("$[0].id").value(saved.getLast().getId().intValue()));
+        mvc.perform(get(URL).param("page", "1").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(saved.getFirst().getId().intValue()));
+        mvc.perform(get(URL).param("page", "2").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void rejectsTicketPagesWithInvalidOffsets() throws Exception {
+        User user = createUser("ticket-invalid-page");
+        String token = "Bearer " + tokens.createAccessToken(user);
+
+        for (String page : new String[]{"-1", String.valueOf(Integer.MAX_VALUE)}) {
+            mvc.perform(get(URL).param("page", page).header("Authorization", token))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value(ErrorCode.INVALID_INPUT.name()));
+        }
     }
 
     @Test
