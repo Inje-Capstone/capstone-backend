@@ -1,6 +1,8 @@
 package com.injecapstone.capstonebackend.ticket.controller;
 
 import com.injecapstone.capstonebackend.ticket.service.TicketSubmissionService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -8,9 +10,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
-import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
@@ -24,10 +26,15 @@ public class TicketSubmissionController {
     private final TicketSubmissionService tickets;
 
     @GetMapping
+    @Operation(
+            summary = "내 티켓 제출 내역 조회",
+            description = "본인의 제출 내역을 최신순으로 20건씩 조회합니다. page는 0부터 시작합니다."
+    )
     public List<TicketSubmissionService.TicketStatusResponse> getRecentSubmissions(
-            @AuthenticationPrincipal Long userId
+            @AuthenticationPrincipal Long userId,
+            @RequestParam(name = "page", defaultValue = "0") int page
     ) {
-        return tickets.recentSubmissions(userId);
+        return tickets.recentSubmissions(userId, page);
     }
 
     @GetMapping("/{submissionId}")

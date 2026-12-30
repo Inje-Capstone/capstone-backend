@@ -32,6 +32,7 @@ public class TicketSubmissionService {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final int DEMO_UPLOAD_THRESHOLD = 2;
+    private static final int SUBMISSION_PAGE_SIZE = 20;
 
     private final TicketSubmissionRepository submissions;
     private final UserRepository users;
@@ -42,8 +43,12 @@ public class TicketSubmissionService {
     private long demoRewardUserId;
 
     @Transactional(readOnly = true)
-    public List<TicketStatusResponse> recentSubmissions(Long userId) {
-        return submissions.findByUser_IdOrderByIdDesc(userId, PageRequest.of(0, 20))
+    public List<TicketStatusResponse> recentSubmissions(Long userId, int page) {
+        if (page < 0 || (long) page * SUBMISSION_PAGE_SIZE > Integer.MAX_VALUE) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+
+        return submissions.findByUser_IdOrderByIdDesc(userId, PageRequest.of(page, SUBMISSION_PAGE_SIZE))
                 .map(TicketStatusResponse::from)
                 .getContent();
     }
