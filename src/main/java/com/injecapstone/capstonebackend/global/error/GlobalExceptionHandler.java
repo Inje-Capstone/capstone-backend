@@ -7,6 +7,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 @RestControllerAdvice
@@ -17,9 +18,15 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleBusinessException(
             BusinessException exception
     ) {
+        return errorResponse(exception.getErrorCode());
+    }
 
-        ErrorCode errorCode = exception.getErrorCode();
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorResponse> handleUploadSizeExceeded() {
+        return errorResponse(ErrorCode.TICKET_IMAGE_TOO_LARGE);
+    }
 
+    private static ResponseEntity<ErrorResponse> errorResponse(ErrorCode errorCode) {
         ErrorResponse response = new ErrorResponse(
                 errorCode.name(),
                 errorCode.getMessage()
