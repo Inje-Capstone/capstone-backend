@@ -130,6 +130,23 @@ class TicketSubmissionTest {
     }
 
     @Test
+    void includesTheSubmissionTimeInUtcInTheListAndDetail() throws Exception {
+        User user = createUser("ticket-submitted-at");
+        TicketSubmission ticket = submissions.saveAndFlush(new TicketSubmission(
+                user, LocalDate.of(2026, 12, 28), "tickets/submitted-at", "image/png",
+                "submitted-at-hash", LocalDateTime.parse("2026-12-30T08:15:30")
+        ));
+        String token = "Bearer " + tokens.createAccessToken(user);
+
+        mvc.perform(get(URL).header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].submittedAt").value("2026-12-30T08:15:30Z"));
+        mvc.perform(get(URL + "/{id}", ticket.getId()).header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.submittedAt").value("2026-12-30T08:15:30Z"));
+    }
+
+    @Test
     void readsTheOwnersTicketSubmissionsOnePageAtATime() throws Exception {
         User owner = createUser("ticket-page-owner");
         User other = createUser("ticket-page-other");
