@@ -111,9 +111,14 @@ public class TicketSubmissionService {
         );
     }
 
-    public record TicketStatusResponse(Long id, LocalDate weekStart, TicketStatus status) {
+    public record TicketStatusResponse(Long id, LocalDate weekStart, TicketStatus status, Instant submittedAt) {
         private static TicketStatusResponse from(TicketSubmission submission) {
-            return new TicketStatusResponse(submission.getId(), submission.getWeekStart(), submission.getStatus());
+            return new TicketStatusResponse(
+                    submission.getId(),
+                    submission.getWeekStart(),
+                    submission.getStatus(),
+                    submission.getSubmittedAtUtc().toInstant(ZoneOffset.UTC)
+            );
         }
     }
 
