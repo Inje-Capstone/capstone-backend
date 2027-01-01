@@ -173,15 +173,25 @@ class TicketSubmissionTest {
         mvc.perform(get(URL).param("page", "2").header("Authorization", token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isEmpty());
+        mvc.perform(get(URL).param("page", "1").param("size", "2").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].id").value(saved.get(18).getId().intValue()))
+                .andExpect(jsonPath("$[1].id").value(saved.get(17).getId().intValue()));
     }
 
     @Test
-    void rejectsTicketPagesWithInvalidOffsets() throws Exception {
+    void rejectsTicketPagesWithInvalidParameters() throws Exception {
         User user = createUser("ticket-invalid-page");
         String token = "Bearer " + tokens.createAccessToken(user);
 
         for (String page : new String[]{"-1", String.valueOf(Integer.MAX_VALUE)}) {
             mvc.perform(get(URL).param("page", page).header("Authorization", token))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value(ErrorCode.INVALID_INPUT.name()));
+        }
+        for (String size : new String[]{"0", "101"}) {
+            mvc.perform(get(URL).param("size", size).header("Authorization", token))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value(ErrorCode.INVALID_INPUT.name()));
         }
