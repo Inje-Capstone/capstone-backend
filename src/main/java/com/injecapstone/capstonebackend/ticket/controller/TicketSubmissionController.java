@@ -28,13 +28,14 @@ public class TicketSubmissionController {
     @GetMapping
     @Operation(
             summary = "내 티켓 제출 내역 조회",
-            description = "본인의 제출 내역을 최신순으로 20건씩 조회합니다. page는 0부터 시작합니다."
+            description = "본인의 제출 내역을 최신순으로 조회합니다. page는 0부터 시작하며 size는 1~100건(기본 20건)입니다."
     )
     public List<TicketSubmissionService.TicketStatusResponse> getRecentSubmissions(
             @AuthenticationPrincipal Long userId,
-            @RequestParam(name = "page", defaultValue = "0") int page
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "20") int size
     ) {
-        return tickets.recentSubmissions(userId, page);
+        return tickets.recentSubmissions(userId, page, size);
     }
 
     @GetMapping("/{submissionId}")
